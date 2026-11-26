@@ -6,12 +6,32 @@ from sqlalchemy import create_engine, event
 from sqlalchemy.orm import sessionmaker
 
 from alembic import command
+from sentinel import licensing
 from sentinel.collectors.adapters import adapter_for
 from sentinel.collectors.jobs import CollectionRunner
 from sentinel.config.settings import Settings
+from sentinel.license_keys import ACBS_SENTINEL, ALL, ORACLE_SENTINEL, LicenseSource, LicenseState
 from sentinel.persistence.models import DatabaseTarget
 
 BACKEND = Path(__file__).resolve().parents[1]
+
+FULL_LICENSE = LicenseState(
+    "valid", "Licensed for Oracle Sentinel and ACBS Sentinel, with no end date.", license_id="test", edition="Test",
+    products={ORACLE_SENTINEL: frozenset({ALL}), ACBS_SENTINEL: frozenset({ALL})},
+)
+
+
+@pytest.fixture(autouse=True)
+def full_license(request, monkeypatch):
+    """Every test runs with a full license, except tests marked real_license, which check keys themselves."""
+    if request.node.get_closest_marker("real_license"):
+        return
+    monkeypatch.setattr(LicenseSource, "state", lambda self, today=None: FULL_LICENSE)
+    monkeypatch.setattr(licensing, "current_state", lambda: FULL_LICENSE)
+
+
+def pytest_configure(config):
+    config.addinivalue_line("markers", "real_license: read the license key instead of the full test license")
 
 
 @pytest.fixture

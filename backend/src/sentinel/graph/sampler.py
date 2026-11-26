@@ -7,6 +7,7 @@ from datetime import datetime, timedelta
 from apscheduler.schedulers.background import BackgroundScheduler
 from sqlalchemy.orm import Session, sessionmaker
 
+from sentinel import licensing
 from sentinel.collectors.normalization import utcnow
 from sentinel.config.settings import Settings
 from sentinel.graph.history import delete_expired, sample_fleet
@@ -34,7 +35,7 @@ class GraphHistorySampler:
         self.scheduler.add_job(self.retain, "interval", hours=1, id="graph-history-retention", replace_existing=True)
 
     def due(self, now: datetime) -> bool:
-        if not self.settings.graph_history_enabled:
+        if not self.settings.graph_history_enabled or not licensing.allows("graphdb"):
             return False
         if self.last_run is None:
             return True

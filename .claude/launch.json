@@ -41,6 +41,26 @@
         "$env:SENTINEL_API='http://localhost:8010'; npm run dev --prefix frontend -- --port 5180 --strictPort"
       ],
       "port": 5180
+    },
+    {
+      "name": "acbs-backend",
+      "runtimeExecutable": "powershell",
+      "runtimeArgs": [
+        "-NoProfile",
+        "-Command",
+        ".\\.venv\\Scripts\\python.exe -m uvicorn acbs_sentinel.main:app --app-dir ACBSEOD/backend/src --host 127.0.0.1 --port 8020"
+      ],
+      "port": 8020
+    },
+    {
+      "name": "acbs-frontend",
+      "runtimeExecutable": "powershell",
+      "runtimeArgs": [
+        "-NoProfile",
+        "-Command",
+        "npm run dev --prefix ACBSEOD/frontend -- --port 5190 --strictPort"
+      ],
+      "port": 5190
     }
   ]
 }

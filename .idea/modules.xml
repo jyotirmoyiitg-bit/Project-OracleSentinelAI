@@ -3,6 +3,7 @@
   <component name="ProjectModuleManager">
     <modules>
       <module fileurl="file://$PROJECT_DIR$/.idea/Project-OracleSentinelAI.iml" filepath="$PROJECT_DIR$/.idea/Project-OracleSentinelAI.iml" />
+      <module fileurl="file://$PROJECT_DIR$/.idea/acbs-sentinel-backend.iml" filepath="$PROJECT_DIR$/.idea/acbs-sentinel-backend.iml" />
       <module fileurl="file://$PROJECT_DIR$/.idea/oracle-sentinel-backend.iml" filepath="$PROJECT_DIR$/.idea/oracle-sentinel-backend.iml" />
     </modules>
   </component>

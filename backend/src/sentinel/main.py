@@ -12,6 +12,7 @@ from fastapi.responses import Response
 from sqlalchemy import inspect, text
 from sqlalchemy.exc import SQLAlchemyError
 
+from sentinel.api.v1.acbs import router as acbs_router
 from sentinel.api.v1.admin import router as admin_router
 from sentinel.api.v1.agents import router as agents_router
 from sentinel.api.v1.audit import router as audit_router
@@ -35,6 +36,10 @@ from sentinel.collectors.scheduler import CollectorScheduler
 from sentinel.config.secrets import init_resolver
 from sentinel.config.settings import Settings, get_settings
 from sentinel.config.store import sync_public_config
+from sentinel.licensing import configure as configure_license
+from sentinel.licensing import current_state as license_state
+from sentinel.licensing import licensed
+from sentinel.licensing import router as license_router
 from sentinel.notifications.smtp import SMTPNotifier
 from sentinel.observability.metrics import observe_request, render_metrics
 from sentinel.persistence import session as persistence
@@ -143,6 +148,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             sync_policy_definitions(session)
             if settings.auth_required:
                 ensure_bootstrap_operator(session, settings)
+        logger.info("License: %s (%s)", license_state().message, license_state().source)
         scheduler = None
         knowledge_scheduler = None
         if settings.scheduler_enabled:
@@ -216,20 +222,25 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     app.add_middleware(RequireSignIn, settings=settings)
     app.add_middleware(SecurityHeadersMiddleware, settings=settings)
+    configure_license(app, settings)
+    # Sign-in and the License page stay open. Everything else needs Oracle Sentinel in the key, and some routers one feature.
     app.include_router(auth_router)
-    app.include_router(router)
-    app.include_router(incidents_router)
-    app.include_router(events_router)
-    app.include_router(compliance_router)
-    app.include_router(knowledge_router)
-    app.include_router(chat_router)
-    app.include_router(operations_router)
-    app.include_router(privileged_router)
-    app.include_router(audit_router)
-    app.include_router(admin_router)
-    app.include_router(agents_router)
-    app.include_router(graph_router)
-    app.include_router(database_graph_router)
+    app.include_router(license_router)
+    app.include_router(router, dependencies=[licensed()])
+    app.include_router(incidents_router, dependencies=[licensed("incidents")])
+    app.include_router(events_router, dependencies=[licensed()])
+    app.include_router(compliance_router, dependencies=[licensed("compliance")])
+    app.include_router(knowledge_router, dependencies=[licensed("knowledge")])
+    app.include_router(chat_router, dependencies=[licensed("copilot")])
+    app.include_router(operations_router, dependencies=[licensed("operations")])
+    app.include_router(privileged_router, dependencies=[licensed("operations")])
+    app.include_router(audit_router, dependencies=[licensed()])
+    app.include_router(admin_router, dependencies=[licensed()])
+    app.include_router(agents_router, dependencies=[licensed("agents")])
+    app.include_router(graph_router, dependencies=[licensed("graphdb")])
+    app.include_router(database_graph_router, dependencies=[licensed("graphdb")])
+    # Phase 31: the ACBS EOD tab. Its router also needs ACBS Sentinel in the key (acbs_licensed on the router).
+    app.include_router(acbs_router, dependencies=[licensed()])
     app.add_middleware(MetricsMiddleware)
 
     @app.get("/health/live")

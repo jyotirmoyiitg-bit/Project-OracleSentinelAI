@@ -20,7 +20,7 @@ def test_fresh_migration_downgrade_and_existing_registry_upgrade(migration_confi
     with engine.connect() as connection:
         assert connection.scalar(text("SELECT display_name FROM database_targets")) == "existing"
         assert "poll_runs" in inspect(connection).get_table_names()
-        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0012"
+        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0013"
         assert "app_config" in inspect(connection).get_table_names()
         assert {"agent_runs", "agent_steps", "evidence_snapshots", "agent_findings", "agent_database_settings"} <= set(
             inspect(connection).get_table_names(),

@@ -1,6 +1,7 @@
 """Typed application settings using pydantic-settings."""
 
 from pathlib import Path
+from typing import Literal
 
 from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings
@@ -17,6 +18,11 @@ class Settings(BaseSettings):
     app_env: str = Field(default="dev", description="dev, test, or production. Model switching is off in production.")
     debug: bool = False
     secret_key: str = Field(default="change-me-in-production", description="Secret key for signing tokens")
+
+    # License: the key text itself, or (when empty) the file holding it. A relative file is read from the repository folder.
+    # The same key works for ACBS Sentinel. Without a valid key only sign-in, health and the License page work.
+    license_key: str = Field(default="", description="License key text. Overrides LICENSE_FILE and locks the License page's Install")
+    license_file: str = Field(default="sentinel.license", description="File holding the license key")
 
     # PostgreSQL
     database_url: str = Field(
@@ -113,6 +119,19 @@ class Settings(BaseSettings):
     )
     graph_history_retention_hours: int = Field(
         default=24, ge=1, le=168, description="Hours a stored counter sample is kept before it is deleted",
+    )
+    # ACBS EOD tab (Phase 31). GSYSTEM reads the ACBS tables; no second account is used.
+    acbs_detect_hours: int = Field(
+        default=24, ge=1, le=720,
+        description="Hours a database's ACBS check is kept before it is read again when the database is opened",
+    )
+    acbs_error_log_roots: str = Field(
+        default="",
+        description="Share folders (UNC paths) the LANSA error log x_Err.log may be read from, separated by semicolons",
+    )
+    acbs_error_log_read_mb: int = Field(default=10, ge=1, le=200, description="MB read from the end of the LANSA error log")
+    acbs_error_log_date_order: Literal["dmy", "mdy"] = Field(
+        default="dmy", description="Day and month order of error log dates such as 07/10/2026 when no part is over 12",
     )
     # Agents. Each of the first six can be overridden for one database.
     agents_enabled: bool = Field(

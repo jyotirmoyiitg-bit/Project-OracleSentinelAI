@@ -30,13 +30,15 @@ import {
   X,
   Bot,
 } from 'lucide-react'
-import { ApiError, checkFleetStatus, deleteDatabase, getFleet, getFleetSummary, getMetricHistory, getSession, getTarget, logout, type AuthSession } from './api'
+import { ApiError, checkFleetStatus, deleteDatabase, getFleet, getFleetSummary, getLicense, getMetricHistory, getSession, getTarget, installLicense, logout, type AuthSession } from './api'
+import { LicenseBanner, LicensePanel, LicenseProvider, productLicensed, useFeature, type LicenseInfo } from './license'
 import { formatBytes, formatDate, formatMetric, relativeTime } from './format'
 import { HealthBadge } from './components/HealthBadge'
 import { MetricCard } from './components/MetricCard'
 import { NotificationBell } from './components/NotificationBell'
 import { DatabaseSidebar } from './components/DatabaseSidebar'
 import { DatabaseTabs, type DatabaseTab } from './components/DatabaseTabs'
+import { AcbsPage } from './acbs/AcbsPage'
 import { PasswordDialog } from './components/PasswordDialog'
 import { StatePanel } from './components/StatePanel'
 import { TablespaceTable } from './components/TablespaceTable'
@@ -78,6 +80,7 @@ type TimeRange = keyof typeof TIME_RANGES
 type Route =
   | { page: 'fleet' }
   | { page: 'register' }
+  | { page: 'license' }
   | { page: 'database'; id: string }
   | { page: 'database-events'; id: string }
   | { page: 'incidents' }
@@ -99,6 +102,7 @@ type Route =
   | { page: 'parameters-database'; id: string }
   | { page: 'alerts-database'; id: string }
   | { page: 'sessions-database'; id: string }
+  | { page: 'acbs-database'; id: string }
 
 type SectionPage = 'memory-database' | 'storage-database' | 'parameters-database' | 'alerts-database' | 'sessions-database'
 const SECTION_TAB: Record<SectionPage, DatabaseTab> = {
@@ -113,8 +117,19 @@ function isSection(page: string): page is SectionPage {
   return page in SECTION_TAB
 }
 
+/** The license feature each page needs. Pages without one come with Oracle Sentinel itself. */
+const PAGE_FEATURE: Partial<Record<Route['page'], string>> = {
+  incidents: 'incidents', incident: 'incidents', knowledge: 'knowledge',
+  copilot: 'copilot', 'copilot-database': 'copilot', 'copilot-incident': 'copilot',
+  operations: 'operations', agents: 'agents',
+  graph: 'graphdb', 'graph-database': 'graphdb', wait: 'graphdb', 'wait-database': 'graphdb',
+  'memory-database': 'graphdb', 'storage-database': 'graphdb', 'parameters-database': 'graphdb',
+  'alerts-database': 'graphdb', 'sessions-database': 'graphdb',
+}
+
 function parseHash(hash: string): Route {
   if (hash === '#/register') return { page: 'register' }
+  if (hash === '#/license') return { page: 'license' }
   let match = hash.match(/^#\/databases\/([^/]+)\/events$/)
   if (match) return { page: 'database-events', id: decodeURIComponent(match[1]) }
   match = hash.match(/^#\/databases\/([^/]+)$/)
@@ -141,6 +156,9 @@ function parseHash(hash: string): Route {
   // The four sections added beside GraphDB and WaitDB are always opened on one database.
   match = hash.match(/^#\/(memory|storage|parameters|alerts|sessions)\/databases\/([^/]+)$/)
   if (match) return { page: `${match[1]}-database` as SectionPage, id: decodeURIComponent(match[2]) }
+  // Phase 31: ACBS EOD, on a database that hosts ACBS.
+  match = hash.match(/^#\/acbs\/databases\/([^/]+)$/)
+  if (match) return { page: 'acbs-database', id: decodeURIComponent(match[1]) }
   return { page: 'fleet' }
 }
 
@@ -172,6 +190,7 @@ function usePageNavigation() {
     navigateToAdmin: () => navigate('#/admin'),
     navigateToAgents: () => navigate('#/agents'),
     navigateToAudit: () => navigate('#/audit'),
+    navigateToLicense: () => navigate('#/license'),
     navigateToGraph: () => navigate('#/graph'),
     navigateToGraphDatabase: (id: string) => navigate(`#/graph/databases/${encodeURIComponent(id)}`),
     navigateToWait: () => navigate('#/wait'),
@@ -179,6 +198,7 @@ function usePageNavigation() {
     navigateToSection: (section: 'memory' | 'storage' | 'parameters' | 'alerts' | 'sessions', id: string) => (
       navigate(`#/${section}/databases/${encodeURIComponent(id)}`)
     ),
+    navigateToAcbs: (id: string) => navigate(`#/acbs/databases/${encodeURIComponent(id)}`),
   }
 }
 
@@ -225,6 +245,7 @@ function AppHeader({
   onOpenAdmin,
   onOpenAgents,
   onOpenAudit,
+  onOpenLicense,
   showOperations,
   showAdmin,
   showAudit,
@@ -249,6 +270,7 @@ function AppHeader({
   onOpenAdmin: () => void
   onOpenAgents: () => void
   onOpenAudit: () => void
+  onOpenLicense: () => void
   showOperations: boolean
   showAdmin: boolean
   showAudit: boolean
@@ -264,6 +286,11 @@ function AppHeader({
   onSignOut?: () => void
   onChangePassword?: () => void
 }) {
+  const incidents = useFeature('incidents')
+  const copilot = useFeature('copilot')
+  const knowledge = useFeature('knowledge')
+  const agents = useFeature('agents')
+  const operations = useFeature('operations')
   return (
     <header className="topbar">
       <button className="brand" onClick={onHome} aria-label="Oracle Sentinel fleet overview">
@@ -274,17 +301,18 @@ function AppHeader({
       </button>
       <nav className="topbar-nav" aria-label="Sections">
         <button className="nav-link" aria-label="Fleet" title="Fleet" aria-current={currentPage === 'fleet' ? 'page' : undefined} onClick={onHome}><LayoutDashboard size={15} /><span className="nav-label">Fleet</span></button>
-        <button className="nav-link" aria-label="Incidents" title="Incidents" aria-current={currentPage === 'incidents' || currentPage === 'incident' ? 'page' : undefined} onClick={onOpenIncidents}><ShieldCheck size={15} /><span className="nav-label">Incidents</span></button>
-        <button className="nav-link" aria-label="Copilot" title="Copilot" aria-current={currentPage === 'copilot' || currentPage === 'copilot-database' || currentPage === 'copilot-incident' ? 'page' : undefined} onClick={onOpenCopilot}><MessageSquare size={15} /><span className="nav-label">Copilot</span></button>
-        <button className="nav-link" aria-label="Knowledge" title="Knowledge" aria-current={currentPage === 'knowledge' ? 'page' : undefined} onClick={onOpenKnowledge}><BookOpen size={15} /><span className="nav-label">Knowledge</span></button>
-        <button className="nav-link" aria-label="Agents" title="Agents" aria-current={currentPage === 'agents' ? 'page' : undefined} onClick={onOpenAgents}><Bot size={15} /><span className="nav-label">Agents</span></button>
-        {(showOperations || showAudit || showAdmin) && <span className="nav-divider" aria-hidden="true" />}
-        {showOperations && <button className="nav-link" aria-label="Proposals" title="Proposals" aria-current={currentPage === 'operations' ? 'page' : undefined} onClick={onOpenOperations}><ClipboardList size={15} /><span className="nav-label">Proposals</span></button>}
+        {incidents && <button className="nav-link" aria-label="Incidents" title="Incidents" aria-current={currentPage === 'incidents' || currentPage === 'incident' ? 'page' : undefined} onClick={onOpenIncidents}><ShieldCheck size={15} /><span className="nav-label">Incidents</span></button>}
+        {copilot && <button className="nav-link" aria-label="Copilot" title="Copilot" aria-current={currentPage === 'copilot' || currentPage === 'copilot-database' || currentPage === 'copilot-incident' ? 'page' : undefined} onClick={onOpenCopilot}><MessageSquare size={15} /><span className="nav-label">Copilot</span></button>}
+        {knowledge && <button className="nav-link" aria-label="Knowledge" title="Knowledge" aria-current={currentPage === 'knowledge' ? 'page' : undefined} onClick={onOpenKnowledge}><BookOpen size={15} /><span className="nav-label">Knowledge</span></button>}
+        {agents && <button className="nav-link" aria-label="Agents" title="Agents" aria-current={currentPage === 'agents' ? 'page' : undefined} onClick={onOpenAgents}><Bot size={15} /><span className="nav-label">Agents</span></button>}
+        <span className="nav-divider" aria-hidden="true" />
+        {showOperations && operations && <button className="nav-link" aria-label="Proposals" title="Proposals" aria-current={currentPage === 'operations' ? 'page' : undefined} onClick={onOpenOperations}><ClipboardList size={15} /><span className="nav-label">Proposals</span></button>}
         {showAudit && <button className="nav-link" aria-label="Audit" title="Audit" aria-current={currentPage === 'audit' ? 'page' : undefined} onClick={onOpenAudit}><ScrollText size={15} /><span className="nav-label">Audit</span></button>}
         {showAdmin && <button className="nav-link" aria-label="Admin" title="Admin" aria-current={currentPage === 'admin' ? 'page' : undefined} onClick={onOpenAdmin}><Settings size={15} /><span className="nav-label">Admin</span></button>}
+        <button className="nav-link" aria-label="License" title="License" aria-current={currentPage === 'license' ? 'page' : undefined} onClick={onOpenLicense}><KeyRound size={15} /><span className="nav-label">License</span></button>
       </nav>
       <div className="topbar-actions">
-        <NotificationBell onOpenIncident={onOpenIncident} refreshSeconds={refreshSeconds} refreshKey={notificationRefreshKey} />
+        {incidents && <NotificationBell onOpenIncident={onOpenIncident} refreshSeconds={refreshSeconds} refreshKey={notificationRefreshKey} />}
         {detailTitle && <span className="topbar-target"><Database size={15} />{detailTitle}</span>}
         <label className="refresh-select">
           <Clock3 size={15} aria-hidden="true" />
@@ -653,6 +681,8 @@ function DetailPage({
   const [lastUpdated, setLastUpdated] = useState<string | null>(null)
   const [phase4RefreshKey, setPhase4RefreshKey] = useState(0)
   const inFlight = useRef(false)
+  const agentsOn = useFeature("agents")
+  const complianceOn = useFeature("compliance")
 
   const refresh = useCallback(async (initial = false) => {
     if (inFlight.current) return
@@ -783,8 +813,8 @@ function DetailPage({
         <MetricCard label="Critical incidents" value={detail.critical_incident_count ?? '—'} detail={detail.critical_incident_count == null ? 'The incident count was not returned' : 'Open critical incidents'} icon={<CircleAlert size={18} />} tone="default" />
       </section>
 
-      <SnapshotPanel targetId={detail.id} />
-      <InvestigationPanel targetId={detail.id} />
+      {agentsOn && <SnapshotPanel targetId={detail.id} />}
+      {agentsOn && <InvestigationPanel targetId={detail.id} />}
 
       <section className="panel tablespace-panel">
         <div className="panel-heading">
@@ -836,8 +866,8 @@ function DetailPage({
         </section>
       </div>
 
-      <CompliancePanel targetId={targetId} refreshKey={phase4RefreshKey} />
-      <ForecastPanel targetId={targetId} refreshKey={phase4RefreshKey} />
+      {complianceOn && <CompliancePanel targetId={targetId} refreshKey={phase4RefreshKey} />}
+      {complianceOn && <ForecastPanel targetId={targetId} refreshKey={phase4RefreshKey} />}
 
       <div className="detail-grid lower-grid">
         <section className="panel archive-panel">
@@ -910,6 +940,8 @@ export default function App() {
     navigateToWait,
     navigateToWaitDatabase,
     navigateToSection,
+    navigateToAcbs,
+    navigateToLicense,
   } = usePageNavigation()
   const [refreshSeconds, setRefreshSeconds] = useRefreshPreference()
   const [refreshing, setRefreshing] = useState(false)
@@ -927,6 +959,19 @@ export default function App() {
   const [sessionError, setSessionError] = useState('')
   const [sessionAttempt, setSessionAttempt] = useState(0)
   const [passwordOpen, setPasswordOpen] = useState(false)
+  const [license, setLicense] = useState<LicenseInfo | null>(null)
+  const [licenseError, setLicenseError] = useState('')
+  const signedIn = session !== null && (!session.required || session.authenticated)
+  useEffect(() => {
+    if (!signedIn) return
+    const controller = new AbortController()
+    setLicenseError('')
+    getLicense(controller.signal).then(setLicense).catch((reason: unknown) => {
+      if (reason instanceof DOMException && reason.name === 'AbortError') return
+      setLicenseError(reason instanceof ApiError ? reason.message : 'Could not read the license.')
+    })
+    return () => controller.abort()
+  }, [signedIn, notificationRefreshKey])
   useEffect(() => {
     const controller = new AbortController()
     setSessionError('')
@@ -938,15 +983,16 @@ export default function App() {
     return () => controller.abort()
   }, [sessionAttempt])
   const inWorkspace = route.page === 'database' || route.page === 'database-events' || route.page === 'copilot-database'
-    || route.page === 'graph-database' || route.page === 'wait-database' || isSection(route.page)
+    || route.page === 'graph-database' || route.page === 'wait-database' || isSection(route.page) || route.page === 'acbs-database'
   const databaseId = inWorkspace && 'id' in route ? route.id : null
   const activeTab: DatabaseTab = route.page === 'graph-database' ? 'graph' : route.page === 'wait-database' ? 'wait'
-    : isSection(route.page) ? SECTION_TAB[route.page]
+    : isSection(route.page) ? SECTION_TAB[route.page] : route.page === 'acbs-database' ? 'acbs'
     : route.page === 'database-events' ? 'events' : route.page === 'copilot-database' ? 'copilot' : 'overview'
   const openTab = (tab: DatabaseTab, id: string) => {
     if (tab === 'graph') navigateToGraphDatabase(id)
     else if (tab === 'wait') navigateToWaitDatabase(id)
     else if (tab === 'memory' || tab === 'storage' || tab === 'parameters' || tab === 'alerts' || tab === 'sessions') navigateToSection(tab, id)
+    else if (tab === 'acbs') navigateToAcbs(id)
     else if (tab === 'events') navigateToDatabaseEvents(id)
     else if (tab === 'copilot') navigateToDatabaseCopilot(id)
     else navigateToDatabase(id)
@@ -983,7 +1029,36 @@ export default function App() {
     )
   }
 
+  const install = async (key: string) => {
+    const next = await installLicense(key)
+    setLicense(next)
+    return next
+  }
+  const signOut = () => {
+    void logout().finally(() => { setLicense(null); setSession({ ...session, authenticated: false, principal: '', role: '', method: '' }) })
+  }
+  if (!license && !licenseError) {
+    return <main className="page-shell detail-loading"><div className="loading-state" role="status"><span className="spinner" /> Checking the license…</div></main>
+  }
+  if (!productLicensed(license, 'oracle_sentinel')) {
+    // Without a key that includes Oracle Sentinel only the License page opens. Sign-out stays available.
+    return (
+      <div className="app">
+        <header className="topbar">
+          <span className="brand"><span className="brand-mark"><Activity size={19} strokeWidth={2.5} /></span><span className="brand-name">oracle<span>sentinel</span></span></span>
+          <div className="topbar-actions">
+            {session.required && session.principal && <span className="signed-in"><span className="signed-in-identity"><strong>{session.principal}</strong></span><button className="nav-link" type="button" onClick={signOut}>Sign out</button></span>}
+          </div>
+        </header>
+        <LicensePanel license={license} appName="Oracle Sentinel" locked error={licenseError} install={install} />
+      </div>
+    )
+  }
+  const needed = PAGE_FEATURE[route.page]
+  const pageAllowed = !needed || license?.products.oracle_sentinel.features[needed] === true
+
   return (
+    <LicenseProvider license={license}>
     <div className="app">
       <AppHeader
         currentPage={route.page}
@@ -995,6 +1070,7 @@ export default function App() {
         onOpenAdmin={navigateToAdmin}
         onOpenAgents={navigateToAgents}
         onOpenAudit={navigateToAudit}
+        onOpenLicense={navigateToLicense}
         showOperations={canReadProposals(session.role)}
         showAdmin={canAdminister(session.role)}
         showAudit={canReadAudit(session.role)}
@@ -1006,12 +1082,11 @@ export default function App() {
         refreshing={refreshing}
         principal={session.required ? session.principal : undefined}
         role={session.required ? session.role : undefined}
-        onSignOut={() => {
-          void logout().finally(() => setSession({ ...session, authenticated: false, principal: '', role: '', method: '' }))
-        }}
+        onSignOut={signOut}
         onChangePassword={session.required && session.method === 'local' ? () => setPasswordOpen(true) : undefined}
       />
       {passwordOpen && <PasswordDialog onClose={() => setPasswordOpen(false)} />}
+      <LicenseBanner license={license} onOpen={navigateToLicense} />
       <div className={databaseId ? 'database-workspace' : 'database-workspace database-workspace-wide'}>
       {databaseId && (
         <DatabaseSidebar
@@ -1026,8 +1101,12 @@ export default function App() {
         />
       )}
       <div className="workspace-content">
-      {databaseId && <DatabaseTabs active={activeTab} onOpen={(tab) => openTab(tab, databaseId)} />}
-      {route.page === 'register' ? (
+      {databaseId && <DatabaseTabs active={activeTab} databaseId={databaseId} onOpen={(tab) => openTab(tab, databaseId)} />}
+      {route.page === 'license' ? (
+        <LicensePanel license={license} appName="Oracle Sentinel" locked={false} install={install} />
+      ) : !pageAllowed ? (
+        <main className="page-shell"><StatePanel tone="error" title="Not in the license" message={`The license key does not include ${license?.products.oracle_sentinel.feature_labels[needed ?? ''] ?? needed}.`} icon={<KeyRound size={23} />} action={<button className="button button-primary" type="button" onClick={navigateToLicense}>License</button>} /></main>
+      ) : route.page === 'register' ? (
         <DatabaseRegistrationPage onBack={navigateHome} onRefreshStatus={registerRefresh} onRegistered={(target) => {
           setNotificationRefreshKey((value) => value + 1)
           navigateToDatabase(target.id)
@@ -1105,6 +1184,8 @@ export default function App() {
         <AlertPage key={route.id} databaseId={route.id} onAskCopilot={navigateToDatabaseCopilot} onOpenDatabase={navigateToDatabase} onRefreshStatus={registerRefresh} />
       ) : route.page === 'sessions-database' ? (
         <SessionPage key={route.id} databaseId={route.id} onAskCopilot={navigateToDatabaseCopilot} onOpenDatabase={navigateToDatabase} onRefreshStatus={registerRefresh} />
+      ) : route.page === 'acbs-database' ? (
+        <AcbsPage key={route.id} databaseId={route.id} onAskCopilot={navigateToDatabaseCopilot} onOpenDatabase={navigateToDatabase} onRefreshStatus={registerRefresh} onOpenLicense={navigateToLicense} />
       ) : route.page === 'knowledge' ? (
         <KnowledgePage refreshSeconds={refreshSeconds} onRefreshStatus={registerRefresh} role={session.role} />
       ) : route.page === 'copilot' || route.page === 'copilot-database' || route.page === 'copilot-incident' ? (
@@ -1129,5 +1210,6 @@ export default function App() {
       </div>
       </div>
     </div>
+    </LicenseProvider>
   )
 }

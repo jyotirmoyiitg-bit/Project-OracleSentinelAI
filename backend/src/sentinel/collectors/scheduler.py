@@ -7,6 +7,7 @@ from apscheduler.executors.pool import ThreadPoolExecutor
 from apscheduler.schedulers.background import BackgroundScheduler
 from sqlalchemy import select
 
+from sentinel import licensing
 from sentinel.collectors.alert_flow import ALERT_COLLECTOR_TYPE, AlertEvaluationRunner
 from sentinel.collectors.checkpoints import get_checkpoint
 from sentinel.collectors.jobs import CollectionRunner
@@ -27,6 +28,15 @@ class CollectorScheduler:
         )
 
     def reconcile(self) -> None:
+        # Collection runs only while the license allows Oracle Sentinel; alert evaluation also needs the incidents feature.
+        # Reconcile runs on a timer, so an installed key starts the jobs and an expired one removes them.
+        collect = licensing.allows()
+        alerts = collect and licensing.allows("incidents")
+        if not collect:
+            for job in self.scheduler.get_jobs():
+                if job.id.startswith(("poll:", "alert:")):
+                    self.scheduler.remove_job(job.id)
+            return
         desired = set()
         with self.runner.sessions() as session:
             targets = session.scalars(select(DatabaseTarget).where(DatabaseTarget.enabled.is_(True))).all()
@@ -45,7 +55,7 @@ class CollectorScheduler:
                         self.runner.run, "interval", seconds=seconds, id=job_id, args=[target.id, probe],
                         replace_existing=True, next_run_time=due,
                     )
-                if self.alert_runner is not None:
+                if self.alert_runner is not None and alerts:
                     alert_job_id = f"alert:{target.id}"
                     desired.add(alert_job_id)
                     seconds = self.runner.settings.alert_poll_interval_seconds

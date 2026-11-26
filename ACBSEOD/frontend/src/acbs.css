@@ -1,0 +1,206 @@
+/* ACBS Sentinel additions. styles.css is Oracle Sentinel's stylesheet, copied unchanged, so both apps look alike. */
+
+/* Connected database, at the top of the sidebar */
+.acbs-connected { margin: 0 0 14px; padding: 12px; border: 1px solid #dfe5ff; border-radius: 10px; background: #f6f8ff; }
+.acbs-connected-caption { display: block; color: #7e899b; font-size: 10px; font-weight: 700; letter-spacing: .4px; text-transform: uppercase; }
+.acbs-connected-main { display: flex; align-items: center; gap: 10px; margin-top: 8px; }
+.acbs-connected-mark { display: grid; place-items: center; width: 30px; flex-shrink: 0; }
+.acbs-connected-mark .storage-cylinder { width: 26px; }
+.acbs-connected-text { display: grid; gap: 2px; min-width: 0; }
+.acbs-connected-text strong { color: #263248; font-family: Manrope, 'Segoe UI', sans-serif; font-size: 13px; overflow-wrap: anywhere; }
+.acbs-connected-text small { color: #667388; font-size: 10.5px; overflow-wrap: anywhere; }
+.acbs-connected-accounts { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 5px; }
+.acbs-connected-accounts li { display: flex; align-items: center; gap: 7px; color: #536176; font-size: 11px; font-weight: 600; }
+.acbs-connected-accounts li span:last-child { margin-left: auto; color: #8290a4; font-weight: 500; text-transform: capitalize; }
+
+.acbs-account-dot { display: inline-block; flex-shrink: 0; width: 8px; height: 8px; border-radius: 50%; background: #8b96a8; vertical-align: middle; }
+.acbs-account-connected { background: #27906b; }
+.acbs-account-failed { background: #c43d4d; }
+
+/* EOD batch options of the selected database */
+.acbs-options { margin: 0 0 18px; padding-bottom: 14px; border-bottom: 1px solid var(--line); }
+.acbs-options-title { padding: 0 7px 6px; color: #7e899b; font-size: 10px; font-weight: 700; letter-spacing: .4px; text-transform: uppercase; }
+.acbs-option {
+  display: flex; align-items: center; gap: 9px; width: 100%; border: 0; border-radius: 8px;
+  background: none; padding: 9px; text-align: left; color: #536176; font-size: 12px; font-weight: 600;
+}
+.acbs-option:hover { background: #f5f7fb; }
+.acbs-option > svg { flex-shrink: 0; color: #7385d9; }
+.acbs-option-label { flex: 1; min-width: 0; }
+.acbs-soon { padding: 2px 6px; color: #7a6a3a; background: #fff3de; border-radius: 999px; font-size: 9.5px; font-weight: 700; }
+
+/* Active database health chip */
+.acbs-health { padding: 3px 8px; border-radius: 999px; font-size: 10.5px; font-weight: 700; color: #5d6b82; background: #eef2f7; }
+.acbs-health-healthy { color: #1f7a52; background: #e7f6ee; }
+.acbs-health-warning { color: #9a5b12; background: #fff3df; }
+.acbs-health-critical { color: #a53140; background: #fdebed; }
+
+/* Tables */
+.acbs-code { font-family: 'Cascadia Mono', Consolas, monospace; font-size: 12px; letter-spacing: .2px; }
+.acbs-row-action { width: 1%; text-align: right; }
+.acbs-row-action .button { margin-top: 0; padding: 3px 9px; font-size: 11px; }
+.acbs-batch-table, .acbs-date-table { min-width: 520px; }
+.acbs-batch-select { height: 32px; padding: 0 9px; }
+.acbs-batch-select select { min-width: 190px; font-size: 12px; }
+.acbs-empty { margin: 4px 21px 20px; font-size: 12px; }
+.acbs-row-link { cursor: pointer; }
+.acbs-row-link:hover td { background: #f8f9fe; }
+.acbs-sub { display: block; color: #8290a4; font-size: 10px; margin-top: 1px; }
+
+/* The statement a reading ran */
+.acbs-statement { margin: 0 21px 18px; border: 1px solid var(--line); border-radius: 8px; background: #fafbfd; }
+.acbs-statement summary { padding: 8px 12px; color: #6576d5; font-size: 11.5px; font-weight: 650; cursor: pointer; }
+.acbs-statement pre { margin: 0; padding: 4px 14px 12px; overflow-x: auto; color: #2f3b52; font-family: 'Cascadia Mono', Consolas, monospace; font-size: 11.5px; line-height: 1.55; white-space: pre; }
+
+/* Connection page */
+.acbs-account-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-bottom: 16px; }
+.acbs-status { display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; border-radius: 999px; font-size: 10.5px; font-weight: 700; text-transform: capitalize; color: #5d6b82; background: #eef2f7; }
+.acbs-status-connected { color: #1f7a52; background: #e7f6ee; }
+.acbs-status-failed { color: #a53140; background: #fdebed; }
+.acbs-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px 18px; margin: 0; padding: 0 21px 14px; }
+.acbs-facts dt { color: #8290a4; font-size: 10px; font-weight: 700; letter-spacing: .3px; text-transform: uppercase; }
+.acbs-facts dd { margin: 3px 0 0; color: #263248; font-size: 12.5px; font-weight: 600; overflow-wrap: anywhere; }
+.acbs-message { margin: 0 21px 18px; padding: 9px 11px; color: #536176; background: #f6f8fb; border-radius: 7px; font-size: 11.5px; line-height: 1.55; overflow-wrap: anywhere; }
+.acbs-registration-facts .panel-heading .button { margin-top: 0; }
+.acbs-confirm { margin: 0 21px 18px; padding: 12px 14px; color: #8a2f3c; background: #fff5f6; border: 1px solid #f3d0d6; border-radius: 8px; font-size: 12px; }
+.acbs-confirm .registration-actions { margin-top: 8px; }
+.acbs-confirm .button { margin-top: 0; }
+
+/* Registration test result */
+.acbs-check { list-style: none; margin: 18px 0 0; padding: 0; display: grid; gap: 8px; }
+.acbs-check li { display: grid; grid-template-columns: auto auto 1fr; align-items: center; gap: 4px 8px; padding: 9px 11px; border: 1px solid var(--line); border-radius: 8px; font-size: 12px; }
+.acbs-check li span { color: #667388; }
+.acbs-check li small { grid-column: 2 / -1; color: #667388; font-size: 11px; line-height: 1.5; overflow-wrap: anywhere; }
+
+@media (max-width: 900px) {
+  .acbs-account-grid { grid-template-columns: minmax(0, 1fr); }
+}
+
+.acbs-batch-table th:first-child, .acbs-batch-table td:first-child,
+.acbs-date-table th:first-child, .acbs-date-table td:first-child { width: 56px; }
+.acbs-batch-table td:nth-child(2) { width: auto; }
+
+/* EOD Batches: a heading that opens and closes its numbered options */
+.acbs-group-toggle { color: #263248; }
+.acbs-group-toggle > svg:last-child { color: #8a96a7; }
+.acbs-group-toggle[aria-expanded="true"] { background: #f5f7fb; }
+.acbs-group-count { padding: 1px 7px; color: #536176; background: #eef2f7; border-radius: 999px; font-size: 10px; font-weight: 700; }
+.acbs-group { list-style: none; margin: 2px 0 0 14px; padding: 0 0 0 8px; border-left: 2px solid #e6eaff; }
+.acbs-suboption { padding: 8px 9px; font-weight: 550; }
+.acbs-option-number {
+  display: grid; place-items: center; flex-shrink: 0; width: 18px; height: 18px; border-radius: 50%;
+  color: #405bd2; background: #edf1ff; font-size: 10px; font-weight: 800;
+}
+.sidebar-selected .acbs-option-number { color: #fff; background: #566fe7; }
+
+/* 3. List EOD Run History */
+.acbs-run-figures { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 26px; padding: 2px 21px 14px; border-bottom: 1px solid var(--line); }
+.acbs-run-figures .section-figure { text-align: left; font-size: 13.5px; }
+.acbs-run-statuses { display: flex; flex-wrap: wrap; gap: 6px; margin-left: auto; }
+.acbs-run-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 12px 21px 8px; }
+.acbs-state-good { color: #1f7a52; background: #e7f6ee; }
+.acbs-state-bad { color: #a53140; background: #fdebed; }
+.acbs-state-warn { color: #9a5b12; background: #fff3df; }
+.acbs-state-neutral { color: #5d6b82; background: #eef2f7; }
+.acbs-wide.page-shell, .workspace-content .acbs-wide.page-shell { width: calc(100% - 40px); max-width: none; }
+/* Both scroll bars stay on screen: the box is as tall as the window allows, and scrolls both ways. */
+.acbs-eod-scroll {
+  overflow: scroll; height: max(340px, calc(100vh - 495px)); margin: 0 0 14px;
+  border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); scrollbar-width: auto; scrollbar-color: #b9c3d6 #f1f4f9;
+}
+.acbs-eod-scroll::-webkit-scrollbar { width: 12px; height: 12px; }
+.acbs-eod-scroll::-webkit-scrollbar-track { background: #f1f4f9; }
+.acbs-eod-scroll::-webkit-scrollbar-thumb { background: #b9c3d6; border-radius: 6px; border: 2px solid #f1f4f9; }
+.acbs-eod-scroll::-webkit-scrollbar-thumb:hover { background: #95a2bb; }
+.acbs-eod-scroll::-webkit-scrollbar-corner { background: #f1f4f9; }
+.acbs-eod-scroll:focus-visible { outline: 3px solid rgba(86, 111, 231, .3); outline-offset: -3px; }
+.acbs-eod-scroll thead th { position: sticky; top: 0; z-index: 1; background: #f8f9fc; }
+.acbs-eod-table { min-width: 1150px; }
+.acbs-eod-table th, .acbs-eod-table td { padding-left: 8px; padding-right: 8px; }
+.acbs-eod-table td { font-size: 11.5px; }
+.acbs-eod-table .acbs-step-name { min-width: 200px; max-width: 320px; white-space: normal; }
+.acbs-eod-table .acbs-time { min-width: 72px; }
+.acbs-row-bad td { background: #fff7f8; }
+.acbs-date-table .acbs-row-action .button { white-space: nowrap; }
+
+/* Duration with a bar behind the text: its length is the share of the longest step */
+.acbs-eod-table .acbs-duration-cell { min-width: 132px; }
+.acbs-duration { position: relative; display: block; min-width: 116px; padding: 2px 6px; border-radius: 4px; background: #f3f5f9; overflow: hidden; }
+.acbs-duration-bar { position: absolute; inset: 0 auto 0 0; border-radius: 4px; }
+.acbs-duration-text { position: relative; font-variant-numeric: tabular-nums; color: #263248; }
+.acbs-duration-short .acbs-duration-bar, .acbs-legend-swatch.acbs-duration-short { background: #cdd8fb; }
+.acbs-duration-medium .acbs-duration-bar, .acbs-legend-swatch.acbs-duration-medium { background: #f7d58f; }
+.acbs-duration-long .acbs-duration-bar, .acbs-legend-swatch.acbs-duration-long { background: #f2a3ac; }
+.acbs-duration-long .acbs-duration-text { font-weight: 700; color: #8a2533; }
+.acbs-duration-legend { color: #667388; }
+.acbs-legend-swatch { display: inline-block; width: 12px; height: 9px; margin: 0 4px 0 10px; border-radius: 2px; vertical-align: baseline; }
+.acbs-longest { max-width: 360px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Sortable headings: Seq and Duration */
+.acbs-sort {
+  display: inline-flex; align-items: center; gap: 4px; padding: 2px 4px; margin: -2px -4px; border: 0; border-radius: 4px;
+  background: none; color: inherit; font: inherit; letter-spacing: inherit; text-transform: inherit; cursor: pointer;
+}
+.acbs-sort:hover { color: #405bd2; background: #edf1ff; }
+.acbs-sort > svg { color: #a3adbd; }
+.acbs-sort-active, .acbs-sort-active > svg { color: #405bd2; }
+
+/* Downloads of the whole grid */
+.acbs-downloads { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-left: auto; }
+.acbs-downloads-label { display: inline-flex; align-items: center; gap: 5px; color: #667388; font-size: 11.5px; font-weight: 650; }
+.acbs-downloads .button { margin-top: 0; padding: 5px 10px; font-size: 11.5px; text-decoration: none; }
+
+/* Current EOD */
+.acbs-current-state { font-size: 11.5px; padding: 5px 10px; }
+.acbs-run-empty { margin: 4px 21px 18px; padding: 14px 16px; color: #536176; background: #f6f8fb; border: 1px dashed #d9e0eb; border-radius: 8px; font-size: 12.5px; }
+
+/* LANSA error log: Connection panel, the button on a step, and the dialog */
+.acbs-errorlog-panel { margin-bottom: 16px; }
+.acbs-errorlog-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; padding: 0 21px 10px; }
+.acbs-errorlog-form label { display: grid; gap: 6px; flex: 1 1 420px; min-width: 0; color: #536176; font-size: 12px; font-weight: 600; }
+.acbs-errorlog-form input {
+  height: 34px; min-width: 0; padding: 0 10px; color: var(--ink); background: #fff; border: 1px solid #d9e0eb; border-radius: 7px;
+  font-family: 'Cascadia Mono', Consolas, monospace; font-size: 12px;
+}
+.acbs-errorlog-form .button { margin-top: 0; height: 34px; }
+.acbs-errorlog-panel .operator-hint code { margin: 0 3px; padding: 1px 5px; background: #f1f4f9; border-radius: 4px; font-size: 11px; }
+.acbs-errorlog-panel .section-note { margin: 0 21px 14px; }
+
+.acbs-status-cell { white-space: nowrap; }
+.acbs-log-button {
+  display: inline-flex; align-items: center; gap: 3px; margin-left: 6px; padding: 2px 7px; border: 1px solid #d5dcf7; border-radius: 999px;
+  color: #405bd2; background: #f5f7ff; font: inherit; font-size: 10.5px; font-weight: 700; cursor: pointer; vertical-align: middle;
+}
+.acbs-log-button:hover { background: #e9edff; }
+.acbs-log-button:focus-visible { outline: 3px solid rgba(86, 111, 231, .3); outline-offset: 1px; }
+
+.dialog-card.acbs-log-dialog { display: flex; flex-direction: column; width: min(1040px, 100%); max-height: calc(100vh - 40px); padding: 20px 22px 16px; }
+.acbs-log-dialog .dialog-head { align-items: flex-start; gap: 14px; margin-bottom: 10px; }
+.acbs-log-dialog .dialog-head h2 { display: flex; align-items: center; gap: 7px; }
+.acbs-log-sub { margin: 4px 0 0; color: #667388; font-size: 11.5px; overflow-wrap: anywhere; }
+.acbs-log-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 8px; }
+.acbs-log-controls .button { margin-top: 0; padding: 5px 10px; font-size: 11.5px; }
+.acbs-log-check { display: inline-flex; align-items: center; gap: 6px; color: #536176; font-size: 12px; }
+.acbs-log-caption { margin: 0 0 8px; }
+.acbs-log-dialog .section-note { margin: 0 0 8px; }
+.acbs-log-list { display: grid; gap: 10px; min-height: 0; overflow: auto; padding-right: 2px; }
+.acbs-log-list .acbs-run-empty { margin: 0; }
+.acbs-log-entry { border: 1px solid var(--line); border-left: 4px solid #c9d2e3; border-radius: 8px; background: #fff; }
+.acbs-log-entry-bad { border-left-color: #d9606f; }
+.acbs-log-entry-match { background: #fffdf7; }
+.acbs-log-entry header { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 9px 12px 4px; }
+.acbs-log-entry header .acbs-sub { margin: 0; }
+.acbs-log-fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 6px 16px; margin: 0; padding: 4px 12px 8px; }
+.acbs-log-fields dt { color: #8290a4; font-size: 10px; font-weight: 700; letter-spacing: .3px; text-transform: uppercase; }
+.acbs-log-fields dd { margin: 2px 0 0; color: #263248; font-family: 'Cascadia Mono', Consolas, monospace; font-size: 11.5px; overflow-wrap: anywhere; }
+.acbs-log-fields dd small { display: block; color: #667388; font-family: Inter, 'Segoe UI', sans-serif; font-size: 11px; }
+.acbs-log-fields .acbs-log-message { grid-column: 1 / -1; }
+.acbs-log-entry-bad .acbs-log-message dd { color: #8a2533; font-weight: 600; }
+.acbs-log-entry details { border-top: 1px solid var(--line); }
+.acbs-log-entry summary { padding: 6px 12px; color: #6576d5; font-size: 11.5px; font-weight: 650; cursor: pointer; }
+.acbs-log-entry pre, .acbs-log-tail {
+  margin: 0; padding: 4px 12px 10px; overflow-x: auto; color: #2f3b52; font-family: 'Cascadia Mono', Consolas, monospace;
+  font-size: 11px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere;
+}
+.acbs-log-tail { max-height: 50vh; border: 1px solid var(--line); border-radius: 8px; background: #fafbfd; }
+.acbs-log-entry mark { padding: 0 1px; color: inherit; background: #ffe7a6; border-radius: 2px; }

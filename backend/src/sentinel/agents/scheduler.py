@@ -9,6 +9,7 @@ from apscheduler.schedulers.background import BackgroundScheduler
 from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
+from sentinel import licensing
 from sentinel.agents.collector import delete_expired
 from sentinel.agents.config import effective
 from sentinel.agents.runner import AgentRunner, RunRefused
@@ -81,7 +82,7 @@ class AgentScheduler:
         self.scheduler.add_job(self.retain, "interval", hours=1, id="agent-retention", replace_existing=True)
 
     def sweep(self) -> None:
-        if not self.settings.agents_enabled:
+        if not self.settings.agents_enabled or not licensing.allows("agents"):
             return
         try:
             gateway = build_gateway(self.settings, SecretResolver(self.settings.secret_key))

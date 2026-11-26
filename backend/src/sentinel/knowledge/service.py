@@ -193,6 +193,18 @@ class KnowledgeIndexer:
             logger.exception("Could not record quarantine for %s", relative)
 
 
+def _licensed_scan(indexer: KnowledgeIndexer) -> Callable[[], None]:
+    """The timed scan runs only while the license includes the knowledge feature."""
+
+    def run() -> None:
+        from sentinel import licensing
+
+        if licensing.allows("knowledge"):
+            indexer.scan_safe()
+
+    return run
+
+
 class KnowledgeScheduler:
     """Folder scan schedule. It is independent of Oracle collection."""
 
@@ -202,7 +214,7 @@ class KnowledgeScheduler:
             job_defaults={"coalesce": True, "max_instances": 1, "misfire_grace_time": 60},
         )
         self.scheduler.add_job(
-            indexer.scan_safe,
+            _licensed_scan(indexer),
             "interval",
             seconds=interval_seconds,
             id="knowledge-scan",

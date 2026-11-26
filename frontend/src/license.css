@@ -1,0 +1,33 @@
+/* License page and banner. Kept identical in Oracle Sentinel and ACBS Sentinel. */
+.license-page { display: grid; gap: 16px; align-content: start; }
+.license-locked { display: flex; gap: 14px; align-items: flex-start; padding: 18px 21px; color: #7a2f2f; background: #fdf0f0; border: 1px solid #f3cfcf; border-radius: 11px; }
+.license-locked h1 { margin: 0 0 6px; font-size: 16px; }
+.license-locked p { margin: 2px 0; font-size: 12.5px; }
+.license-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px 18px; margin: 0; padding: 0 21px 16px; }
+.license-facts div { min-width: 0; }
+.license-facts dt { color: #8290a4; font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; }
+.license-facts dd { margin: 3px 0 0; color: #202b40; font-size: 12.5px; overflow-wrap: anywhere; }
+.license-wide { grid-column: 1 / -1; }
+.license-code { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 11.5px !important; }
+.license-products { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; padding: 0 21px 20px; }
+.license-product { padding: 12px 14px; border: 1px solid #dfe9e3; border-radius: 9px; background: #f8fcf9; }
+.license-product-off { border-color: #e8edf4; background: #f8f9fb; }
+.license-product header { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; color: #1f7a52; }
+.license-product-off header { color: #8290a4; }
+.license-product header strong { flex: 1; color: #202b40; font-size: 13px; }
+.license-product ul { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; font-size: 12px; }
+.license-product li { display: flex; gap: 7px; }
+.license-on { color: #202b40; }
+.license-on > span:first-child { color: #1f7a52; font-weight: 700; }
+.license-off { color: #9aa4b2; }
+.license-form { display: grid; gap: 8px; padding: 0 21px 18px; }
+.license-form label { color: #5d6b82; font-size: 11.5px; font-weight: 700; }
+.license-form textarea { width: 100%; box-sizing: border-box; padding: 9px 11px; border: 1px solid #dde3ec; border-radius: 8px; font: 11.5px/1.5 ui-monospace, SFMono-Regular, Consolas, monospace; resize: vertical; }
+.license-form textarea:focus { outline: 2px solid #566fe7; outline-offset: 1px; }
+.license-message { display: flex; align-items: center; gap: 6px; margin: 0 21px 16px; font-size: 12px; }
+.license-done { color: #1f7a52; }
+.license-banner { display: flex; align-items: center; gap: 8px; padding: 7px 18px; color: #7a4d0e; background: #fff6e5; border-bottom: 1px solid #f4e1bd; font-size: 12px; }
+.license-banner-urgent { color: #8a2c2c; background: #fdeeee; border-bottom-color: #f3cfcf; }
+.license-banner span { flex: 1; }
+.license-banner-link { padding: 3px 10px; color: inherit; background: transparent; border: 1px solid currentColor; border-radius: 999px; font-size: 11px; font-weight: 700; cursor: pointer; }
+.license-lock-note { display: flex; align-items: center; gap: 6px; color: #8290a4; font-size: 11.5px; }

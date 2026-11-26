@@ -121,6 +121,7 @@ def test_create_prompts_for_password_and_reuses_grant_script_without_storage_pri
 
 @pytest.mark.parametrize("name", [
     "01_create_gsystem.sql", "02_grant_readonly_monitoring.sql", "03_verify_gsystem.sql", "04_revoke_gsystem.sql",
+    "05_grant_acbs_gsystem.sql", "06_revoke_acbs_gsystem.sql",
 ])
 def test_scripts_fail_explicitly_and_reject_wrong_container(name):
     content = statements(name)
@@ -140,3 +141,16 @@ def test_no_conflict_markers_or_broad_grants():
         content = statements(path.name)
         assert not re.search(r"GRANT\s+(DBA|SELECT ANY|SELECT_CATALOG_ROLE|CREATE TABLE|UNLIMITED TABLESPACE)\b", content)
         assert not re.search(r"GRANT SELECT ON V\$", content)
+
+
+def test_acbs_grants_are_read_on_the_five_tables_the_tab_queries():
+    from sentinel.acbs import queries
+
+    granted = re.findall(r"GRANT (\w+) ON BSDTADLS\.(\w+) TO GSYSTEM;", statements("05_grant_acbs_gsystem.sql"))
+    assert {privilege for privilege, _ in granted} == {"READ"}
+    assert {table for _, table in granted} == set(queries.ACBS_TABLES)
+    sql = " ".join(statement.sql for statement in queries.ALL_STATEMENTS).upper()
+    read = set(re.findall(r"BSDTADLS\.(J_[A-Z0-9]+)", sql))
+    assert read == set(queries.ACBS_TABLES)
+    revoke = statements("06_revoke_acbs_gsystem.sql")
+    assert "FROM SYS.DBA_TAB_PRIVS" in revoke and "OWNER = 'BSDTADLS'" in revoke and "DROP" not in revoke

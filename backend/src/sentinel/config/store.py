@@ -74,6 +74,9 @@ CONFIG_SECTIONS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("Graph history", (
         "graph_history_enabled", "graph_history_interval_seconds", "graph_history_retention_hours",
     )),
+    ("ACBS EOD", (
+        "acbs_detect_hours", "acbs_error_log_roots", "acbs_error_log_read_mb", "acbs_error_log_date_order",
+    )),
     ("Language model", (
         "ai_enabled", "ai_provider", "ai_fallback_provider", "ai_local_url", "ai_model_name",
         "ai_timeout_seconds", "ai_max_tool_calls", "ai_max_output_tokens", "ai_max_context_tokens",

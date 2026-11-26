@@ -23,6 +23,11 @@ import type {
   ChatMessage,
   ChatThread,
 } from './types'
+import type { LicenseInfo } from './license'
+import type {
+  AcbsStatus, BatchList as AcbsBatchList, CurrentEod as AcbsCurrentEod, EodRunHistory as AcbsEodRunHistory,
+  ErrorLogTest as AcbsErrorLogTest, RunDateList as AcbsRunDateList, StepErrorLog as AcbsStepErrorLog,
+} from './acbs/types'
 
 export interface AuthSession {
   required: boolean
@@ -1205,4 +1210,65 @@ export function setDatabaseAgentSetting(
     method: 'PUT',
     body: JSON.stringify({ key, value }),
   })
+}
+
+/** What the license key allows. Every signed-in role can read it. */
+export function getLicense(signal?: AbortSignal): Promise<LicenseInfo> {
+  return request('/api/v1/license', signal)
+}
+
+/** Check and install a license key. Administrators only. */
+export function installLicense(key: string): Promise<LicenseInfo> {
+  return request('/api/v1/license', undefined, { method: 'PUT', body: JSON.stringify({ key }) })
+}
+
+// ACBS EOD database tab (Phase 31). Read as GSYSTEM; the license must include ACBS Sentinel.
+
+const acbsPath = (id: string, rest = '') => `/api/v1/databases/${encodeURIComponent(id)}/acbs${rest}`
+
+/** Whether a database hosts ACBS, from the stored check (read again when it is old). */
+export function getAcbsStatus(id: string, signal?: AbortSignal): Promise<AcbsStatus> {
+  return request(acbsPath(id), signal)
+}
+
+export function checkAcbs(id: string): Promise<AcbsStatus> {
+  return request(acbsPath(id, '/check'), undefined, { method: 'POST' })
+}
+
+export function getAcbsBatches(id: string, signal?: AbortSignal): Promise<AcbsBatchList> {
+  return request(acbsPath(id, '/batches'), signal)
+}
+
+export function getAcbsRunDates(id: string, batch: string, signal?: AbortSignal): Promise<AcbsRunDateList> {
+  return request(acbsPath(id, `/run-dates?${new URLSearchParams({ batch }).toString()}`), signal)
+}
+
+export function getAcbsEodRun(id: string, batch: string, runDate: string, signal?: AbortSignal): Promise<AcbsEodRunHistory> {
+  return request(acbsPath(id, `/eod-run-history?${new URLSearchParams({ batch, run_date: runDate }).toString()}`), signal)
+}
+
+export function getAcbsCurrentEod(id: string, batch: string, signal?: AbortSignal): Promise<AcbsCurrentEod> {
+  return request(acbsPath(id, `/current-eod?${new URLSearchParams({ batch }).toString()}`), signal)
+}
+
+export type AcbsDownloadFormat = 'csv' | 'xlsx' | 'pdf'
+
+/** The address of a download of the whole EOD run grid, in the order the page shows. */
+export function acbsDownloadUrl(id: string, batch: string, runDate: string, format: AcbsDownloadFormat, sort: string, direction: string): string {
+  return acbsPath(id, `/eod-run-history/export?${new URLSearchParams({ batch, run_date: runDate, format, sort, direction }).toString()}`)
+}
+
+export function setAcbsErrorLog(id: string, path: string): Promise<AcbsStatus> {
+  return request(acbsPath(id, '/error-log'), undefined, { method: 'PUT', body: JSON.stringify({ path }) })
+}
+
+export function testAcbsErrorLog(id: string): Promise<AcbsErrorLogTest> {
+  return request(acbsPath(id, '/error-log/test'), undefined, { method: 'POST' })
+}
+
+export function getAcbsStepErrorLog(
+  id: string, batch: string, runDate: string, seq: string, step: string, margin: number, scope: 'step' | 'day', signal?: AbortSignal,
+): Promise<AcbsStepErrorLog> {
+  const query = new URLSearchParams({ batch, run_date: runDate, seq, step, margin: String(margin), scope })
+  return request(acbsPath(id, `/step-error-log?${query.toString()}`), signal)
 }

@@ -660,3 +660,26 @@ class AgentDatabaseSetting(Base):
     value: Mapped[Any] = mapped_column(JSON, nullable=False)
     changed_by: Mapped[str] = mapped_column(String(200), default="")
     changed_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class AcbsDatabase(Base):
+    """Whether one database hosts ACBS, as GSYSTEM last found it, and where its LANSA error log is. Phase 31.
+
+    A missing row means the database has not been checked yet.
+    """
+
+    __tablename__ = "acbs_databases"
+
+    target_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("database_targets.id", ondelete="CASCADE"), primary_key=True)
+    # acbs, no_access, or not_acbs
+    status: Mapped[str] = mapped_column(String(16))
+    message: Mapped[str] = mapped_column(Text, default="")
+    major_version: Mapped[str] = mapped_column(String(16), default="")
+    minor_version: Mapped[str] = mapped_column(String(16), default="")
+    service_pack: Mapped[str] = mapped_column(String(16), default="")
+    build_number: Mapped[str] = mapped_column(String(16), default="")
+    readable_tables: Mapped[list[str]] = mapped_column(JSON, default=list)
+    checked_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    # The LANSA error log (x_Err.log) on the ACBS app server, as a UNC path. Empty: not set.
+    error_log_path: Mapped[str] = mapped_column(String(1024), default="")
+    error_log_changed_by: Mapped[str] = mapped_column(String(200), default="")

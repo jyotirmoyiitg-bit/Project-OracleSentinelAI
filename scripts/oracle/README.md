@@ -126,3 +126,16 @@ queries, check revoke coverage, and reject conflict markers or broad grants:
 These are not a substitute for executing the scripts on each supported Oracle
 version and target container. Live Oracle SQL execution has not been verified by
 the static tests.
+
+## ACBS databases (Phase 31)
+
+The ACBS EOD database tab reads ACBS as **GSYSTEM**; no second account is used. Only in a PDB that hosts ACBS
+(it has the `BSDTADLS` schema with the version in `BSDTADLS.J_SYSPF`), run as SYSDBA:
+
+```sql
+@05_grant_acbs_gsystem.sql
+```
+
+It grants `READ` (not `SELECT`, so rows cannot be locked) on five tables and nothing else in `BSDTADLS`:
+`J_SYSPF` (version), `J_SYRB`, `J_SYRL`, `J_SYRS`, `J_CTDE` (batch runs and steps). It refuses to run in a container
+without `BSDTADLS` or without those tables. `06_revoke_acbs_gsystem.sql` removes every `BSDTADLS` privilege GSYSTEM holds.
