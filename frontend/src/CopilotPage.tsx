@@ -26,6 +26,7 @@ function providerBadge(thread: ChatThread, latest: ChatMessage | null, selected:
   const answeredByModel = latest ? latest.llm_used : thread.llm_enabled
   if (!answeredByModel || provider === 'disabled') return 'No language model'
   if (provider === 'hosted') return model ? `Hosted model · ${model}` : 'Hosted model'
+  if (provider === 'local' && model.endsWith('(CPU)')) return `Local CPU model · ${model.replace(' (CPU)', '')}`
   if (provider === 'local') return model ? `Local model · ${model}` : 'Local model'
   return provider
 }
@@ -169,6 +170,8 @@ function statusLabel(status: string): string {
   if (status === 'answered') return 'Answered'
   if (status === 'unavailable') return 'Unavailable'
   if (status === 'disabled') return 'No model'
+  // Phase 35: LOCAL_LLM=code. Built by Sentinel from the evidence, without a language model.
+  if (status === 'code') return 'Code answer'
   if (status === 'denied') return 'Not authorized'
   return status
 }
@@ -478,7 +481,7 @@ export function CopilotPage({
     })
   }, [loading, onRefreshStatus, openThread, sending, thread])
 
-  async function ask(question: string) {
+  async function ask(question: string, slow = false) {
     if (!thread) return
     const controller = new AbortController()
     abortRef.current = controller
@@ -489,6 +492,7 @@ export function CopilotPage({
       const choice = modelChoice ?? launchModelChoice(thread)
       const answer = await sendChatMessage(thread.id, question, choice || undefined, {
         signal: controller.signal,
+        slow,
         onEvent: (event) => {
           if (event.name === 'tool' && typeof event.data === 'object' && event.data !== null && 'tool' in event.data) {
             const tool = String((event.data as { tool: unknown }).tool)
@@ -748,6 +752,14 @@ export function CopilotPage({
                       {parts.next_steps.map((step, index) => <li key={index}>{step}</li>)}
                     </ol>
                   </section>
+                )}
+                {parts.notes.includes('cpu_timeout') && (
+                  <p className="copilot-slow">
+                    <button className="button" type="button" disabled={sending} onClick={() => { void ask(turn.question, true) }}>
+                      Ask the CPU model again (slow)
+                    </button>
+                    <span>Waits up to a few minutes for the local CPU model; the answer above stays.</span>
+                  </p>
                 )}
                 {parts.citation_note && <p className="copilot-note">{parts.citation_note}</p>}
                 {parts.source_note && <p className="copilot-note copilot-source-note">{parts.source_note}</p>}

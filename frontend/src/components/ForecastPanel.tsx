@@ -20,15 +20,15 @@ function ForecastChart({ forecast }: { forecast: CapacityForecast }) {
     <div className="forecast-chart" role="img" aria-label={`${forecast.resource} capacity forecast`}>
       <ResponsiveContainer width="100%" height="100%">
         <ComposedChart data={points} margin={{ top: 8, right: 12, left: 3, bottom: 3 }}>
-          <CartesianGrid stroke="#e9edf4" strokeDasharray="3 5" vertical={false} />
-          <XAxis dataKey="timestamp" tickFormatter={(value: string) => new Date(value).toLocaleDateString([], { month: 'short', day: 'numeric', timeZone: 'UTC' })} tickLine={false} axisLine={false} tick={{ fill: '#8a95a8', fontSize: 10 }} minTickGap={24} />
-          <YAxis tickFormatter={(value: number) => `${(value / 1024 ** 3).toFixed(0)} GB`} tickLine={false} axisLine={false} tick={{ fill: '#8a95a8', fontSize: 10 }} width={52} />
+          <CartesianGrid stroke="var(--c-chart-grid, #e9edf4)" strokeDasharray="3 5" vertical={false} />
+          <XAxis dataKey="timestamp" tickFormatter={(value: string) => new Date(value).toLocaleDateString([], { month: 'short', day: 'numeric', timeZone: 'UTC' })} tickLine={false} axisLine={false} tick={{ fill: 'var(--c-chart-tick, #8a95a8)', fontSize: 10 }} minTickGap={24} />
+          <YAxis tickFormatter={(value: number) => `${(value / 1024 ** 3).toFixed(0)} GB`} tickLine={false} axisLine={false} tick={{ fill: 'var(--c-chart-tick, #8a95a8)', fontSize: 10 }} width={52} />
           <Tooltip labelFormatter={(value) => formatDate(String(value))} formatter={(value) => formatBytes(Number(value))} />
-          {forecast.capacity_bytes != null && <ReferenceLine y={forecast.capacity_bytes} stroke="#d94b58" strokeDasharray="4 4" />}
+          {forecast.capacity_bytes != null && <ReferenceLine y={forecast.capacity_bytes} stroke="var(--c-bad-strong, #d94b58)" strokeDasharray="4 4" />}
           <Area dataKey="lower" stackId="confidence" stroke="none" fill="transparent" fillOpacity={0} />
-          <Area dataKey="band" stackId="confidence" stroke="none" fill="#dce4ff" fillOpacity={0.45} />
-          <Line dataKey="observed" name="Observed" type="monotone" stroke="#546ee8" strokeWidth={2} dot={false} connectNulls />
-          <Line dataKey="predicted" name="Forecast" type="monotone" stroke="#d68c28" strokeWidth={2} strokeDasharray="5 4" dot={false} connectNulls />
+          <Area dataKey="band" stackId="confidence" stroke="none" fill="var(--c-accent-tint, #dce4ff)" fillOpacity={0.45} />
+          <Line dataKey="observed" name="Observed" type="monotone" stroke="var(--c-accent-main, #546ee8)" strokeWidth={2} dot={false} connectNulls />
+          <Line dataKey="predicted" name="Forecast" type="monotone" stroke="var(--c-warn-strong, #d68c28)" strokeWidth={2} strokeDasharray="5 4" dot={false} connectNulls />
         </ComposedChart>
       </ResponsiveContainer>
     </div>

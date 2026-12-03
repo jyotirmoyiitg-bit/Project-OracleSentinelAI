@@ -149,11 +149,10 @@ async def read_statement(settings: Settings, alias: str, sid: int, serial: int) 
     """Read the statement and then its cached plan on one Oracle session."""
     import oracledb
 
-    from sentinel.adapters.oracle.connection import OracleConnectionManager
+    from sentinel.adapters.oracle.pool import pooled_connection
 
-    manager = OracleConnectionManager(settings)
     try:
-        async with manager.connection_context(alias) as connection:
+        with pooled_connection(settings, alias) as connection:
             rows, note = collect_bound_rows(connection, "get_session_statement", {"sid": sid, "serial": serial})
             plan: list[dict[str, str]] = []
             plan_note = ""

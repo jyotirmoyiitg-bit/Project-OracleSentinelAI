@@ -47,7 +47,7 @@ export function BatchListPanel({ databaseId, reloadKey, onOpenRunDates }: {
   onOpenRunDates: (batch: string) => void
 }) {
   const [filter, setFilter] = useState('')
-  const { data, error, loading } = useReading((signal) => getAcbsBatches(databaseId, signal), [databaseId, reloadKey])
+  const { data, error, loading } = useReading((signal) => getAcbsBatches(databaseId, signal), [databaseId, reloadKey], `acbs-batches:${databaseId}`)
   const wanted = filter.trim().toLowerCase()
   const shown = data?.batches.filter((name) => name.toLowerCase().includes(wanted)) ?? []
 
@@ -143,8 +143,11 @@ export function RunDatePanel({ databaseId, reloadKey, batch, onChooseBatch, onOp
   onOpenRun: (batch: string, runDate: string) => void
 }) {
   const [filter, setFilter] = useState('')
-  const batches = useReading((signal) => getAcbsBatches(databaseId, signal), [databaseId, reloadKey])
-  const runDates = useReading(batch ? (signal) => getAcbsRunDates(databaseId, batch, signal) : null, [databaseId, batch, reloadKey])
+  const batches = useReading((signal) => getAcbsBatches(databaseId, signal), [databaseId, reloadKey], `acbs-batches:${databaseId}`)
+  const runDates = useReading(
+    batch ? (signal) => getAcbsRunDates(databaseId, batch, signal) : null, [databaseId, batch, reloadKey],
+    batch ? `acbs-run-dates:${databaseId}:${batch}` : null,
+  )
   const data = runDates.data && runDates.data.batch === batch ? runDates.data : null
   const wanted = filter.trim().toLowerCase()
   const shown = data?.dates
@@ -237,11 +240,15 @@ export function EodRunPanel({ databaseId, reloadKey, batch, runDate, errorLogSet
   onChoose: (batch: string, runDate: string) => void
   onOpenOverview: () => void
 }) {
-  const batches = useReading((signal) => getAcbsBatches(databaseId, signal), [databaseId, reloadKey])
-  const dates = useReading(batch ? (signal) => getAcbsRunDates(databaseId, batch, signal) : null, [databaseId, batch, reloadKey])
+  const batches = useReading((signal) => getAcbsBatches(databaseId, signal), [databaseId, reloadKey], `acbs-batches:${databaseId}`)
+  const dates = useReading(
+    batch ? (signal) => getAcbsRunDates(databaseId, batch, signal) : null, [databaseId, batch, reloadKey],
+    batch ? `acbs-run-dates:${databaseId}:${batch}` : null,
+  )
   const run = useReading(
     batch && runDate ? (signal) => getAcbsEodRun(databaseId, batch, runDate, signal) : null,
     [databaseId, batch, runDate, reloadKey],
+    batch && runDate ? `acbs-eod-run:${databaseId}:${batch}:${runDate}` : null,
   )
   const data = run.data && run.data.batch === batch && run.data.run_date === runDate ? run.data : null
   const dateList = dates.data && dates.data.batch === batch ? dates.data.dates : []
@@ -309,7 +316,7 @@ export function CurrentEodPanel({ databaseId, reloadKey, batch, errorLogSet, onC
     return () => window.clearInterval(timer)
   }, [batch, refreshSeconds])
 
-  const batches = useReading((signal) => getAcbsBatches(databaseId, signal), [databaseId, reloadKey])
+  const batches = useReading((signal) => getAcbsBatches(databaseId, signal), [databaseId, reloadKey], `acbs-batches:${databaseId}`)
   const run = useReading(batch ? (signal) => getAcbsCurrentEod(databaseId, batch, signal) : null, [databaseId, batch, reloadKey, tick])
   const data = run.data && run.data.batch === batch ? run.data : null
   const state = !data ? null : data.total === 0 ? 'none' : data.running > 0 ? 'running' : 'finished'

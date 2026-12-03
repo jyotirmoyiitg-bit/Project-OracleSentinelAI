@@ -6,6 +6,7 @@ import { AlertPage } from './AlertPage'
 import { megabytes } from './components/DatabaseView'
 import { MemoryPage } from './MemoryPage'
 import { ParameterPage } from './ParameterPage'
+import { forgetReadings } from './readingCache'
 import { StoragePage } from './StoragePage'
 
 const noop = () => {}
@@ -190,6 +191,8 @@ describe('Phase 25 database sections', () => {
     await user.click(screen.getByRole('tab', { name: 'PGA' }))
     expect(screen.getByText('The PGA reading could not be read.')).toBeInTheDocument()
     cleanup()
+    // A second, separate opening: without this the kept reading of the first one would be shown (Phase 32).
+    forgetReadings()
 
     const denied = 'Grant SELECT on SYS.V_$SGASTAT to the monitoring account, then ask again.'
     installFetch({ '/memory/sga': () => json({ ...SGA, pools: [], components: [], shared_pool: [], total_bytes: 0, total_display: '', limitation: denied }) })

@@ -6,6 +6,7 @@ import { HealthBadge } from './components/HealthBadge'
 import { StatePanel } from './components/StatePanel'
 import { StorageCylinder, percentLabel } from './components/StorageCylinder'
 import type { Target, TargetDetails } from './types'
+import { isFresh, keepReading, keptReading } from './readingCache'
 const NOT_FOUND = 'Database target not found'
 const HOST_MISSING = 'The host did not return that statistic.'
 const LOADING = 'Loading the current snapshot…'
@@ -32,6 +33,20 @@ const PROGRAM_NAME = /\(([A-Z0-9_]+)\)/i
 
 type RateMeter = { label: string; unit: string; text: string; perSecond: number | null }
 type RateSample = { id: string; at: number; values: Record<string, number | null>; stored?: boolean }
+/** Phase 32: what GraphDB keeps of one database, so opening it again draws at once. */
+type GraphKept = {
+  memory: GraphMemory | null
+  memoryError: string
+  storage: GraphStorage | null
+  storageError: string
+  activity: GraphActivity | null
+  activityError: string
+  rates: RateMeter[]
+  rateSince: number | null
+  rateSample: RateSample | null
+}
+const DATABASES_KEY = 'graph-databases'
+const graphKey = (id: string) => `graph:${id}`
 
 function needsSample(): RateMeter[] {
   return RATE_COUNTERS.map(([, label, unit]) => ({ label, unit, text: NEEDS_SAMPLE, perSecond: null }))
@@ -90,25 +105,33 @@ export function GraphPage({
   onOpenDatabase: (id: string) => void
   onRefreshStatus: (refreshing: boolean, callback: () => void) => void
 }) {
-  const [databases, setDatabases] = useState<Target[]>([])
-  const [target, setTarget] = useState<TargetDetails | null>(null)
-  const [memory, setMemory] = useState<GraphMemory | null>(null)
-  const [memoryError, setMemoryError] = useState('')
-  const [storage, setStorage] = useState<GraphStorage | null>(null)
-  const [storageError, setStorageError] = useState('')
-  const [activity, setActivity] = useState<GraphActivity | null>(null)
-  const [activityError, setActivityError] = useState('')
-  const [rates, setRates] = useState<RateMeter[]>(needsSample)
-  const [rateSince, setRateSince] = useState<number | null>(null)
+  // Phase 32: start from what was kept the last time this database was open (readingCache.ts).
+  const [kept] = useState(() => {
+    const keptTarget = databaseId ? keptReading<TargetDetails>(`target:${databaseId}`)?.value ?? null : null
+    const keptGraph = databaseId && keptTarget ? keptReading<GraphKept>(graphKey(databaseId))?.value ?? null : null
+    return { target: keptTarget, graph: keptGraph, databases: keptReading<Target[]>(DATABASES_KEY)?.value ?? [] }
+  })
+  const [databases, setDatabases] = useState<Target[]>(kept.databases)
+  const [target, setTarget] = useState<TargetDetails | null>(kept.target)
+  const [memory, setMemory] = useState<GraphMemory | null>(kept.graph?.memory ?? null)
+  const [memoryError, setMemoryError] = useState(kept.graph?.memoryError ?? '')
+  const [storage, setStorage] = useState<GraphStorage | null>(kept.graph?.storage ?? null)
+  const [storageError, setStorageError] = useState(kept.graph?.storageError ?? '')
+  const [activity, setActivity] = useState<GraphActivity | null>(kept.graph?.activity ?? null)
+  const [activityError, setActivityError] = useState(kept.graph?.activityError ?? '')
+  const [rates, setRates] = useState<RateMeter[]>(() => kept.graph?.rates ?? needsSample())
+  const [rateSince, setRateSince] = useState<number | null>(kept.graph?.rateSince ?? null)
   const [readingsPending, setReadingsPending] = useState(false)
-  const [loading, setLoading] = useState(true)
+  const [readAt, setReadAt] = useState<number | null>(null)
+  const [loading, setLoading] = useState(!kept.target)
   const [forbidden, setForbidden] = useState(false)
   const [missing, setMissing] = useState(false)
   const [error, setError] = useState('')
   const [reloadKey, setReloadKey] = useState(0)
   const [readingKey, setReadingKey] = useState(0)
-  const rateSample = useRef<RateSample | null>(null)
-  const shownId = useRef<string | null>(null)
+  const rateSample = useRef<RateSample | null>(kept.graph?.rateSample ?? null)
+  const shownId = useRef<string | null>(kept.graph && kept.target ? kept.target.id : null)
+  const targetId = target?.id ?? null
 
   const refresh = useCallback(() => {
     if (shownId.current) setReadingKey((value) => value + 1)
@@ -118,11 +141,15 @@ export function GraphPage({
   useEffect(() => {
     const controller = new AbortController()
     let active = true
-    setLoading(true)
+    // A kept target stays on screen while the shell, the list, and the target are read again (PostgreSQL only).
+    const background = reloadKey === 0 && kept.target !== null
+    if (!background) {
+      setLoading(true)
+      setTarget(null)
+    }
     setForbidden(false)
     setMissing(false)
     setError('')
-    setTarget(null)
     getGraphShell(controller.signal)
       .then(async () => {
         if (!active) return
@@ -130,15 +157,18 @@ export function GraphPage({
         if (!active) return
         const enabled = fleet.items.filter((item) => item.enabled)
         setDatabases(enabled)
+        keepReading(DATABASES_KEY, enabled)
         if (!databaseId) return
         const detail = await getTarget(databaseId, controller.signal)
         if (!active) return
         if (!detail.enabled) {
+          setTarget(null)
           setMissing(true)
           return
         }
-        shownId.current = detail.id
+        if (!background) shownId.current = detail.id
         setTarget(detail)
+        keepReading(`target:${detail.id}`, detail)
       })
       .catch((reason: unknown) => {
         if (!active || (reason instanceof DOMException && reason.name === 'AbortError')) return
@@ -149,6 +179,7 @@ export function GraphPage({
           return
         }
         if (reason instanceof ApiError && reason.status === 404) {
+          setTarget(null)
           setMissing(true)
           return
         }
@@ -162,10 +193,12 @@ export function GraphPage({
   }, [databaseId, reloadKey])
 
   useEffect(() => {
-    if (!target) return
+    if (!targetId) return
+    const id = targetId
+    // Opened again within 30 s: the kept readings are shown and Oracle is not read. A refresh always reads.
+    if (readingKey === 0 && shownId.current === id && isFresh(keptReading(graphKey(id)))) return
     const controller = new AbortController()
     let active = true
-    const id = target.id
     if (shownId.current !== id) {
       shownId.current = id
       rateSample.current = null
@@ -227,7 +260,7 @@ export function GraphPage({
         if (opening) {
           quickTimer = window.setTimeout(() => {
             getGraphActivity(id, controller.signal)
-              .then((next) => { if (active) applyActivity(next) })
+              .then((next) => { if (active) { applyActivity(next); setReadAt(Date.now()) } })
               .catch(() => { /* The regular refresh takes the next sample. */ })
           }, QUICK_SAMPLE_MS)
         }
@@ -239,14 +272,26 @@ export function GraphPage({
         setRates(RATE_COUNTERS.map(([, label, unit]) => ({ label, unit, text: RATE_NOT_COLLECTED, perSecond: null })))
       })
     void Promise.allSettled([memoryPromise, storagePromise, activityPromise]).then(() => {
-      if (active) setReadingsPending(false)
+      if (active) {
+        setReadingsPending(false)
+        setReadAt(Date.now())
+      }
     })
     return () => {
       active = false
       if (quickTimer !== undefined) window.clearTimeout(quickTimer)
       controller.abort()
     }
-  }, [target, readingKey])
+  }, [targetId, readingKey])
+
+  // Keep what was just read, stamped with when it was read (not when the page was drawn from the kept copy).
+  useEffect(() => {
+    if (readAt === null || !targetId) return
+    keepReading<GraphKept>(graphKey(targetId), {
+      memory, memoryError, storage, storageError, activity, activityError, rates, rateSince, rateSample: rateSample.current,
+    }, readAt)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [readAt])
 
   useEffect(() => {
     onRefreshStatus(loading || readingsPending, refresh)

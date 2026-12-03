@@ -45,3 +45,8 @@ knowledge-intake/Quarantine/*
 sentinel.license
 *.license
 
+
+# Phase 35: CPU model files (GBs, copied in and verified by manifest.json)
+models/
+# Settings saved by llm_local\Test-LocalStack.ps1 while it runs
+llm_local/.local_stack_saved.json

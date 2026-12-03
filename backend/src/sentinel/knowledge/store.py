@@ -100,7 +100,7 @@ def persist_document(
             page_start=draft.page_start,
             page_end=draft.page_end,
             content=draft.text,
-            embedding=vector,
+            embedding=vector or None,
             category=document.category,
             acl=copy_acl(acl),
             created_at=now,
@@ -112,7 +112,8 @@ def persist_document(
 
 
 def _check_vectors(expected: int, vectors: list[list[float]]) -> None:
-    if expected != len(vectors) or any(len(vector) != EMBEDDING_DIMENSIONS for vector in vectors):
+    # Phase 34: an empty vector means keyword-only search (no pgvector); it is stored as NULL.
+    if expected != len(vectors) or any(vector and len(vector) != EMBEDDING_DIMENSIONS for vector in vectors):
         raise EmbeddingError("embedding count or dimensions did not match the chunks")
 
 
@@ -139,7 +140,7 @@ def reembed_document(
     """Replace the vectors of an unchanged file. The file is not parsed again and its version stays."""
     _check_vectors(len(chunks), vectors)
     for chunk, vector in zip(chunks, vectors, strict=True):
-        chunk.embedding = vector
+        chunk.embedding = vector or None
     now = utcnow()
     document.embedding_provider = provider_name
     document.embedding_model = model_name

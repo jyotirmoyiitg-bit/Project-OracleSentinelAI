@@ -1,5 +1,6 @@
 """Non-idle wait events for one database. Rates are computed later, on the page."""
 
+import asyncio
 from collections.abc import Awaitable, Callable
 from datetime import datetime
 
@@ -114,10 +115,9 @@ async def _synthetic_reader(_settings: Settings, _alias: str, kind: str) -> tupl
 async def load_waits(settings: Settings, alias: str, reader: Reader | None = None) -> WaitPicture:
     """Read non-idle waits and DB CPU. One failed reading does not clear the other."""
     source = reader or (_synthetic_reader if settings.synthetic_mode else read_rows)
-    groups = []
-    notes: list[str | None] = []
-    for kind in ("get_wait_events", "get_wait_cpu"):
-        rows, note = await _read(settings, alias, kind, source)
-        groups.append(rows)
-        notes.append(note)
+    kinds = ("get_wait_events", "get_wait_cpu")
+    # Phase 32: the readings run at the same time; gather keeps their order.
+    results = await asyncio.gather(*(_read(settings, alias, kind, source) for kind in kinds))
+    groups = [rows for rows, _note in results]
+    notes: list[str | None] = [note for _rows, note in results]
     return assemble(groups[0], groups[1], notes)

@@ -13,6 +13,7 @@ from sentinel.config.settings import Settings
 from sentinel.knowledge.chunker import build_chunks
 from sentinel.knowledge.embeddings import (
     HashingEmbeddingProvider,
+    KeywordOnlyEmbeddingProvider,
     OllamaEmbeddingProvider,
     RemoteEmbeddingProvider,
     build_embedding_provider,
@@ -22,12 +23,13 @@ from sentinel.knowledge.paths import intake_root
 from sentinel.knowledge.quarantine import quarantine_file
 from sentinel.knowledge.store import chunk_texts, mark_missing, mark_quarantined, persist_document, reembed_document
 from sentinel.knowledge.types import DiscoveredFile, DocumentRejected, EmbeddingError, ScanInProgress, ScanReport
+from sentinel.knowledge.vectors import keyword_only
 from sentinel.knowledge.watcher import discover
 from sentinel.persistence.models import Document
 
 logger = logging.getLogger(__name__)
 _SCAN_LOCK = threading.Lock()
-Provider = HashingEmbeddingProvider | OllamaEmbeddingProvider | RemoteEmbeddingProvider
+Provider = HashingEmbeddingProvider | OllamaEmbeddingProvider | RemoteEmbeddingProvider | KeywordOnlyEmbeddingProvider
 # Called once per file with its relative path, what happened, how many passages, and the seconds it took.
 Progress = Callable[[str, str, int, float], None]
 
@@ -76,7 +78,10 @@ class KnowledgeIndexer:
                 else:
                     selected.append(item)
         report.scanned = len(selected)
-        provider = build_embedding_provider(self.settings)
+        provider: Provider = build_embedding_provider(self.settings)
+        if self._keyword_only():
+            # Phase 34: PostgreSQL without pgvector. Passages are stored and searched by full text only.
+            provider = KeywordOnlyEmbeddingProvider()
         for item in selected:
             started = time.monotonic()
             before = (report.indexed, report.updated, report.reembedded, report.unchanged, report.quarantined, len(report.errors))
@@ -95,6 +100,10 @@ class KnowledgeIndexer:
                 logger.exception("Knowledge deletion pass failed")
                 report.errors.append(f"deletion: {exc.__class__.__name__}")
         return report
+
+    def _keyword_only(self) -> bool:
+        with self.sessions() as session:
+            return keyword_only(session, self.settings.app_db_vectors)
 
     def _ingest(self, item: DiscoveredFile, provider: Provider, report: ScanReport) -> int:
         """Index one file and return how many passages were embedded."""

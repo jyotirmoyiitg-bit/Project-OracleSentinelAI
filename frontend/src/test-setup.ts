@@ -1,5 +1,9 @@
-import { vi } from 'vitest'
+import { beforeEach, vi } from 'vitest'
 import '@testing-library/jest-dom/vitest'
+import { forgetReadings } from './readingCache'
+
+// Phase 32: kept readings live in module memory; every test starts without them.
+beforeEach(() => forgetReadings())
 
 class TestResizeObserver implements ResizeObserver {
   constructor(private readonly callback: ResizeObserverCallback) {}

@@ -13,6 +13,8 @@ from sentinel.config.settings import Settings
 logger = logging.getLogger(__name__)
 
 ACCESS_CODES = frozenset({942, 1031, 904})
+# Phase 32: rows brought back with the execute itself, so a reading costs one round trip instead of two.
+ROWS_PER_TRIP = 500
 _ORA = re.compile(r"ORA-(\d{5})")
 
 DATAFILES_SQL = """
@@ -192,6 +194,8 @@ def collect_rows(connection: oracledb.Connection, kind: str) -> tuple[list[dict[
         if query.binds:
             raise ValueError(f"{kind} takes bind values; use collect_bound_rows")
         cursor = connection.cursor()
+        cursor.prefetchrows = ROWS_PER_TRIP
+        cursor.arraysize = ROWS_PER_TRIP
         try:
             cursor.execute(query.sql)
             columns = [str(column[0]).lower() for column in cursor.description or ()]
@@ -234,10 +238,12 @@ Reader = Callable[[Settings, str, str], Awaitable[tuple[list[dict[str, str]], st
 
 @asynccontextmanager
 async def shared_reader(settings: Settings, alias: str) -> AsyncIterator[Reader]:
-    """Open one Oracle session and read several fixed questions on it.
+    """Open one Oracle session and read several fixed questions on it, one after another.
 
     A page that draws many cards would otherwise log on once per card. A failed logon is
     reported by every reading as unavailable, so one card does not turn into an HTTP error.
+    The connection is shared by every reading, so they must not run at the same time: use it
+    sequentially. The portal's readings use ``pooled_reader`` instead (Phase 32).
     """
     from sentinel.adapters.oracle.connection import OracleConnectionManager
 
@@ -271,6 +277,59 @@ async def shared_reader(settings: Settings, alias: str) -> AsyncIterator[Reader]
         if connection is not None:
             await manager.close_connection(connection)
 
+
+
+@asynccontextmanager
+async def pooled_reader(settings: Settings, alias: str) -> AsyncIterator[Reader]:
+    """Phase 32: read several fixed questions at the same time, each on its own pooled connection.
+
+    The logon is proved once first, so a database that is down fails once and every reading reports it
+    as unavailable, as with ``shared_reader``. Each reading then takes a connection from the database's
+    pool, runs in a worker thread, and hands the connection back. Loaders may ``asyncio.gather`` readings.
+    """
+    import asyncio
+
+    from sentinel.adapters.oracle.pool import pooled_connection
+
+    if not settings.oracle_pool_enabled:
+        # As before Phase 32: one logon per request. Its reader runs in the event loop, so gathered
+        # readings still use the one connection one at a time.
+        async with shared_reader(settings, alias) as shared:
+            yield shared
+        return
+
+    failure: ActivityUnavailable | None = None
+
+    def prove() -> None:
+        with pooled_connection(settings, alias):
+            pass
+
+    try:
+        await asyncio.to_thread(prove)
+    except oracledb.Error as exc:
+        failure = ActivityUnavailable(oracle_code(exc))
+    except Exception:  # noqa: BLE001 -- driver and path errors must not reach the operator
+        logger.warning("activity logon failed")
+        failure = ActivityUnavailable(None)
+
+    def read(kind: str) -> tuple[list[dict[str, str]], str]:
+        with pooled_connection(settings, alias) as connection:
+            return collect_rows(connection, kind)
+
+    async def reader(_settings: Settings, _alias: str, kind: str) -> tuple[list[dict[str, str]], str]:
+        if failure is not None:
+            raise failure
+        try:
+            return await asyncio.to_thread(read, kind)
+        except (ActivityAccessError, ActivityUnavailable):
+            raise
+        except oracledb.Error as exc:
+            raise ActivityUnavailable(oracle_code(exc)) from None
+        except Exception:  # noqa: BLE001
+            logger.warning("activity read failed kind=%s", kind)
+            raise ActivityUnavailable(None) from None
+
+    yield reader
 
 def _cell(value: object) -> str:
     if value is None:
@@ -319,6 +378,8 @@ def collect_bound_rows(connection: oracledb.Connection, kind: str, binds: dict[s
         if not all(bind_value_allowed(value) for value in binds.values()):
             raise ValueError("Only a whole number or an Oracle SQL_ID can be bound")
         cursor = connection.cursor()
+        cursor.prefetchrows = ROWS_PER_TRIP
+        cursor.arraysize = ROWS_PER_TRIP
         try:
             cursor.execute(query.sql, {name: binds[name] for name in query.binds})
             columns = [str(column[0]).lower() for column in cursor.description or ()]

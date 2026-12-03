@@ -2,6 +2,7 @@
 
 import httpx
 
+from sentinel.ai.providers.cpu import CpuChatProvider
 from sentinel.ai.providers.disabled import DisabledChatProvider
 from sentinel.ai.providers.hosted import HostedChatProvider, secret_is_present
 from sentinel.ai.providers.local import LocalChatProvider
@@ -10,7 +11,7 @@ from sentinel.config.secrets import SecretResolver
 from sentinel.config.settings import Settings
 from sentinel.knowledge.acl import Caller, is_admin_operator
 
-ChatProvider = DisabledChatProvider | LocalChatProvider | HostedChatProvider
+ChatProvider = DisabledChatProvider | LocalChatProvider | HostedChatProvider | CpuChatProvider
 
 LOCAL_DISCLOSURE = (
     "A local model may read the redacted evidence for this answer. "
@@ -39,7 +40,8 @@ class ChatGateway:
 
     @property
     def available(self) -> bool:
-        return self.enabled and not isinstance(self.provider, DisabledChatProvider)
+        # Phase 35: the CPU model counts only while its program answers; otherwise code answers stand.
+        return self.enabled and not isinstance(self.provider, DisabledChatProvider) and bool(getattr(self.provider, "ready", True))
 
     async def generate(
         self,
@@ -90,6 +92,8 @@ def build_gateway(
     active = SecretResolver(settings.secret_key) if resolver is None else resolver
     if not settings.ai_enabled or settings.ai_provider == "disabled":
         return ChatGateway(DisabledChatProvider(), DISABLED_DISCLOSURE, settings.ai_enabled)
+    if settings.ai_provider == "local" and settings.local_llm == "code":
+        return ChatGateway(CpuChatProvider(settings, client), str(local_profile(settings)["disclosure"]), True)
     if settings.ai_provider == "local":
         profile = local_profile(settings)
         return ChatGateway(

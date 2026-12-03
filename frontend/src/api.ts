@@ -1,3 +1,4 @@
+import { isLook, type Look } from './look'
 import type {
   AlertLogEvent,
   FleetResponse,
@@ -37,6 +38,8 @@ export interface AuthSession {
   method: string
   oidc_enabled?: boolean
   directory_enabled?: boolean
+  /** Phase 33: the portal default look set by an administrator. */
+  look?: Look
 }
 
 export class ApiError extends Error {
@@ -96,10 +99,14 @@ const openSession: AuthSession = {
   required: false, authenticated: true, principal: '', role: 'operator', method: '',
 }
 
+function lookOf(value: unknown): Look {
+  return isLook(value) ? value : 'sentinel_light'
+}
+
 export async function getSession(signal?: AbortSignal): Promise<AuthSession> {
   try {
     const body = await request<Partial<AuthSession>>('/api/v1/auth/session', signal)
-    if (body.required !== true) return openSession
+    if (body.required !== true) return { ...openSession, look: lookOf(body.look) }
     return {
       required: true,
       authenticated: Boolean(body.authenticated),
@@ -108,6 +115,7 @@ export async function getSession(signal?: AbortSignal): Promise<AuthSession> {
       method: body.method ?? '',
       oidc_enabled: body.oidc_enabled === true,
       directory_enabled: body.directory_enabled === true,
+      look: lookOf(body.look),
     }
   } catch (error) {
     if (error instanceof DOMException && error.name === 'AbortError') throw error
@@ -346,6 +354,8 @@ export interface ChatStreamEvent {
 export interface SendChatOptions {
   signal?: AbortSignal
   onEvent?: (event: ChatStreamEvent) => void
+  /** Phase 35: with LOCAL_LLM=code, wait longer for the CPU model instead of the usual answer budget. */
+  slow?: boolean
 }
 
 export async function sendChatMessage(
@@ -357,7 +367,7 @@ export async function sendChatMessage(
       method: 'POST',
       credentials: 'include',
       headers: { Accept: 'text/event-stream', 'Content-Type': 'application/json' },
-      body: JSON.stringify(modelChoice ? { content, model_choice: modelChoice } : { content }),
+      body: JSON.stringify({ content, ...(modelChoice ? { model_choice: modelChoice } : {}), ...(options?.slow ? { slow: true } : {}) }),
       signal: options?.signal,
     })
   } catch (error) {
@@ -508,6 +518,95 @@ export function updateAppConfig(key: string, value: unknown): Promise<AppConfigI
     method: 'PUT',
     body: JSON.stringify({ value }),
   })
+}
+
+/** Phase 34: the application database (PostgreSQL). The password is never returned. */
+export interface AppDatabaseFacts {
+  ok: boolean
+  message: string
+  server_version: string
+  pgvector: 'in_use' | 'installed' | 'available' | 'not_available' | 'unknown'
+  search_mode: 'vectors' | 'keywords' | 'unknown'
+  schema_version: string
+  schema_head: string
+  tables: number
+}
+
+export interface AppDatabaseSummary extends AppDatabaseFacts {
+  location: 'docker' | 'local'
+  source: string
+  backend: string
+  host: string
+  port: number
+  database: string
+  user: string
+  password_set: boolean
+  vectors_setting: 'auto' | 'off'
+  env_file: string
+  restart_needed: boolean
+}
+
+export interface AppDatabaseValues {
+  location: 'docker' | 'local'
+  host: string
+  port: number
+  database: string
+  user: string
+  password: string
+  vectors: 'auto' | 'off'
+  force?: boolean
+}
+
+export function getAppDatabase(signal?: AbortSignal) {
+  return request<AppDatabaseSummary>('/api/v1/admin/app-database', signal)
+}
+
+export function testAppDatabase(values: AppDatabaseValues) {
+  return request<AppDatabaseFacts>('/api/v1/admin/app-database/test', undefined, { method: 'POST', body: JSON.stringify(values) })
+}
+
+export function saveAppDatabase(values: AppDatabaseValues) {
+  return request<{ saved: boolean; tested: boolean; message: string; backup: string; facts: AppDatabaseFacts }>(
+    '/api/v1/admin/app-database', undefined, { method: 'PUT', body: JSON.stringify(values) },
+  )
+}
+
+/** Phase 35: the local CPU model (llama.cpp) and its verified files. */
+export interface CpuModelFile { name: string; role: string; size: number; state: string; expected: string }
+export interface CpuModelProcess {
+  port: number; pid: number | null; running: boolean; exit_code: number | null; ready: boolean
+  uptime_seconds: number; memory_mb: number | null; last_lines: string[]
+}
+export interface CpuModelStatus {
+  local_llm: 'ollama' | 'code'
+  runtime: 'llama_cpp' | 'none'
+  model_file: string
+  embed_file: string
+  threads: number
+  context: number
+  answer_seconds: number
+  processes: Record<string, CpuModelProcess>
+  last_error: string
+  files: { folder: string; manifest: boolean; message: string; files: CpuModelFile[]; ready: Record<string, boolean> }
+  import: { state: string; message: string; current: string; copied_bytes: number; total_bytes: number }
+}
+
+export function getCpuModel(signal?: AbortSignal) {
+  return request<CpuModelStatus>('/api/v1/admin/cpu-model', signal)
+}
+
+export function cpuModelAction(action: 'verify' | 'start' | 'stop') {
+  return request<Record<string, unknown>>(`/api/v1/admin/cpu-model/${action}`, undefined, { method: 'POST' })
+}
+
+export function importCpuModel(folder: string) {
+  return request<Record<string, unknown>>('/api/v1/admin/cpu-model/import', undefined, { method: 'POST', body: JSON.stringify({ folder }) })
+}
+
+export function testCpuModel() {
+  return request<{ seconds: number; completion_tokens: number; tokens_per_second: number; reply: string }>(
+    '/api/v1/admin/cpu-model/test', undefined, { method: 'POST' },
+  )
 }
 
 export function getPlatform(signal?: AbortSignal) {

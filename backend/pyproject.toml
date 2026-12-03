@@ -43,6 +43,10 @@ build-backend = "setuptools.build_meta"
 [tool.setuptools.packages.find]
 where = ["src"]
 
+[tool.setuptools.package-data]
+# Phase 35: Oracle notes used by code answers.
+sentinel = ["ai/*.yaml"]
+
 [tool.ruff]
 target-version = "py314"
 line-length = 120

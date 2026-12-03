@@ -13,8 +13,18 @@ depends_on = None
 
 
 def _resize(new: int) -> None:
-    postgresql = op.get_bind().dialect.name == "postgresql"
-    if postgresql:
+    context = op.get_context()
+    postgresql = context.dialect.name == "postgresql"
+    # Phase 34: only a vector column is resized. Without pgvector the column is JSON and keeps its NULLs.
+    if postgresql and not context.as_sql:
+        from sentinel.knowledge.vectors import embedding_column_is_vector
+
+        vector_column = embedding_column_is_vector(op.get_bind())
+    else:
+        from sentinel.knowledge.vectors import vectors_setting
+
+        vector_column = postgresql and vectors_setting(context.config.attributes if context.config else None) != "off"
+    if vector_column:
         op.execute("DROP INDEX IF EXISTS ix_document_chunks_embedding_cosine")
         op.execute(f"ALTER TABLE document_chunks ALTER COLUMN embedding TYPE vector({new}) USING NULL::vector({new})")
         op.execute(

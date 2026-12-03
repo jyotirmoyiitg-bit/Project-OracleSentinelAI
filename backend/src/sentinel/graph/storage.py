@@ -1,5 +1,6 @@
 """Disk-storage snapshot for one database. Each reading fails on its own."""
 
+import asyncio
 from collections.abc import Awaitable, Callable
 from datetime import datetime
 
@@ -546,13 +547,12 @@ async def _synthetic_reader(_settings: Settings, _alias: str, kind: str) -> tupl
 async def load_storage(settings: Settings, alias: str, reader: Reader | None = None) -> StoragePicture:
     """Read storage, recovery, archive, and the latest backup. One failed reading does not clear the others."""
     source = reader or (_synthetic_reader if settings.synthetic_mode else read_rows)
-    groups = []
-    notes: list[str | None] = []
-    for kind in (
+    kinds = (
         "get_data_files", "get_temp_files", "get_control_files", "get_redo_logs", "get_largest_segments",
         "get_recovery_area", "get_archive", "get_backup",
-    ):
-        rows, note = await _read(settings, alias, kind, source)
-        groups.append(rows)
-        notes.append(note)
+    )
+    # Phase 32: the readings run at the same time; gather keeps their order.
+    results = await asyncio.gather(*(_read(settings, alias, kind, source) for kind in kinds))
+    groups = [rows for rows, _note in results]
+    notes: list[str | None] = [note for _rows, note in results]
     return assemble(groups[0], groups[1], groups[2], groups[3], groups[4], groups[5], groups[6], groups[7], notes)

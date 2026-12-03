@@ -4,6 +4,7 @@ import importlib
 from datetime import date, timedelta
 from unittest.mock import patch
 
+import oracledb
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select
@@ -59,20 +60,19 @@ def test_every_statement_is_a_fixed_select_and_names_only_the_five_tables():
 
 
 def test_gsystem_is_the_only_account(settings):
-    """The reader logs on with Oracle Sentinel's own monitoring account: no user name or password is passed."""
+    """The reader logs on with Oracle Sentinel's own monitoring account (since Phase 32, through the pool)."""
+    from sentinel.adapters.oracle import pool
+
     calls = []
 
-    class Manager:
-        def __init__(self, _settings):
-            pass
+    def create_pool(**kwargs):
+        calls.append((kwargs["dsn"], kwargs["user"]))
+        raise oracledb.DatabaseError("stop")
 
-        async def connect(self, alias, username=None, password=None):
-            calls.append((alias, username, password))
-            raise ReadingError("stop")
-
-    with patch("sentinel.adapters.oracle.connection.OracleConnectionManager", Manager), pytest.raises(ReadingError):
-        OracleReader(settings).read("ACBSPDB", [(queries.ACBS_VERSION, {})])
-    assert calls == [("ACBSPDB", None, None)]
+    live = settings.model_copy(update={"oracle_pool_enabled": True})
+    with patch.object(pool.oracledb, "create_pool", create_pool), patch.object(pool, "_password", lambda _s: "x"),             pytest.raises(ReadingError):
+        OracleReader(live).read("ACBSPDB", [(queries.ACBS_VERSION, {})])
+    assert calls == [("ACBSPDB", live.oracle_username)]
 
 
 def test_detection_reads_the_version_from_j_syspf():

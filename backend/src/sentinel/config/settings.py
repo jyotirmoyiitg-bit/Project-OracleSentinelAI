@@ -16,6 +16,10 @@ class Settings(BaseSettings):
     app_name: str = "Oracle Sentinel AI"
     app_version: str = "0.1.0"
     app_env: str = Field(default="dev", description="dev, test, or production. Model switching is off in production.")
+    # Phase 33: the portal's default look. Each user can choose another look for their own browser.
+    portal_look: Literal["sentinel_light", "operator_console"] = Field(
+        default="sentinel_light", description="Default portal look: sentinel_light or operator_console",
+    )
     debug: bool = False
     secret_key: str = Field(default="change-me-in-production", description="Secret key for signing tokens")
 
@@ -31,6 +35,19 @@ class Settings(BaseSettings):
     )
     database_pool_size: int = 5
     database_max_overflow: int = 10
+    # Phase 34: where PostgreSQL runs, and its connection in parts. When app_db_host is set, the parts win over
+    # DATABASE_URL. None of these is stored in app_config: that table lives inside the database they point to.
+    app_db_loc_postgres: Literal["docker", "local"] = Field(
+        default="docker", description="Where the application PostgreSQL runs: docker (docker-compose) or local (installed)",
+    )
+    app_db_host: str = Field(default="", description="PostgreSQL host. When set, the APP_DB_* parts replace DATABASE_URL")
+    app_db_port: int = Field(default=5432, ge=1, le=65535, description="PostgreSQL port")
+    app_db_name: str = Field(default="sentinel", description="Application database name")
+    app_db_user: str = Field(default="postgres", description="Application database user")
+    app_db_password: str = Field(default="", description="Application database password, plain or encrypted with SECRET_KEY")
+    app_db_vectors: Literal["auto", "off"] = Field(
+        default="auto", description="auto: use pgvector when the database has it; off: keyword-only knowledge search",
+    )
 
     # Oracle
     tns_admin: str | None = Field(
@@ -49,6 +66,14 @@ class Settings(BaseSettings):
     )
     oracle_connection_timeout: int = Field(default=30, description="Oracle connection timeout in seconds")
     oracle_statement_timeout: int = Field(default=60, description="Oracle statement deadline in seconds")
+    # Phase 32: the portal's readings keep a few Oracle connections open per database instead of logging on each time.
+    oracle_pool_enabled: bool = Field(
+        default=True, description="Keep Oracle connections open for the portal's readings (one small pool per database)",
+    )
+    oracle_pool_max: int = Field(default=4, ge=1, le=16, description="Most Oracle connections kept open per database")
+    oracle_pool_idle_seconds: int = Field(
+        default=300, ge=30, le=3600, description="Seconds an unused pooled Oracle connection stays open",
+    )
 
     # Redis
     redis_url: str = Field(default="redis://localhost:6379/0", description="Redis connection string")
@@ -205,6 +230,27 @@ class Settings(BaseSettings):
     )
     ai_local_timeout_seconds: int = Field(default=0, ge=0, le=120, description="Local timeout. 0 uses ai_timeout_seconds.")
     ai_local_max_output_tokens: int = Field(default=0, ge=0, le=4000, description="Local output limit. 0 uses ai_max_output_tokens.")
+    # Phase 35: the local model without Ollama. "code" answers in code first; a CPU model (llama.cpp) may refine.
+    local_llm: Literal["ollama", "code"] = Field(
+        default="ollama", description="ollama: the Ollama server at ai_local_url. code: answers built in code, plus the CPU model when present",
+    )
+    code_llm_runtime: Literal["llama_cpp", "none"] = Field(
+        default="llama_cpp", description="llama_cpp: run llama-server.exe when its verified files are present. none: never start a model program",
+    )
+    code_llm_dir: str = Field(default="models", description="Folder with llama.cpp/llama-server.exe, the GGUF files and manifest.json")
+    code_llm_model_file: str = Field(
+        default="qwen2.5-coder-3b-instruct-q4_k_m.gguf", description="Chat model file (GGUF) in code_llm_dir",
+    )
+    code_llm_embed_file: str = Field(
+        default="nomic-embed-text-v1.5.Q8_0.gguf", description="Embedding model file (GGUF). Empty uses word hashing",
+    )
+    code_llm_port: int = Field(default=8091, ge=1024, le=65000, description="127.0.0.1 port of the CPU model; embeddings use the next port")
+    code_llm_threads: int = Field(default=0, ge=0, le=128, description="CPU threads. 0 = cores minus one")
+    code_llm_context: int = Field(default=4096, ge=1024, le=32768, description="Context tokens of the CPU model")
+    code_llm_answer_seconds: int = Field(default=25, ge=0, le=300, description="Seconds a copilot answer waits for the CPU model. 0 never waits")
+    code_llm_agent_seconds: int = Field(default=180, ge=10, le=1800, description="Seconds an agent or a requested slow answer waits")
+    code_llm_autostart: bool = Field(default=True, description="Start the CPU model with the API when its files are verified")
+    code_llm_supervisor: bool = Field(default=False, description="Let the CPU model route questions (slow); otherwise fixed patterns route")
 
     # SMTP Notifications
     smtp_enabled: bool = Field(default=False, description="Opt in to SMTP email delivery; portal alerts remain enabled")
@@ -401,6 +447,13 @@ class Settings(BaseSettings):
         return self
 
     @model_validator(mode="after")
+    def build_database_url(self) -> Settings:
+        """Phase 34: with APP_DB_HOST set, the connection is built from the APP_DB_* parts."""
+        if self.app_db_host.strip():
+            self.database_url = app_database_url(self)
+        return self
+
+    @model_validator(mode="after")
     def validate_auth(self) -> Settings:
         if self.auth_ad_url.strip() and not self.auth_ad_url.lower().startswith(("ldap://", "ldaps://")):
             raise ValueError("auth_ad_url must start with ldap:// or ldaps://")
@@ -431,8 +484,23 @@ class Settings(BaseSettings):
 
     model_config = {
         "env_file": str(Path(__file__).resolve().parents[4] / ".env"),
-        "env_file_encoding": "utf-8", "extra": "ignore",
+        "env_file_encoding": "utf-8-sig", "extra": "ignore",  # utf-8-sig: a .env saved with a BOM still loads
     }
+
+
+def app_database_url(settings: Settings, password: str | None = None) -> str:
+    """The SQLAlchemy URL for the APP_DB_* parts. The stored password may be encrypted with SECRET_KEY."""
+    from urllib.parse import quote
+
+    from sentinel.config.secrets import SecretResolver
+
+    secret = password if password is not None else (
+        SecretResolver(settings.secret_key).resolve(settings.app_db_password) or "" if settings.app_db_password else ""
+    )
+    user = quote(settings.app_db_user.strip() or "postgres", safe="")
+    credentials = f"{user}:{quote(secret, safe='')}" if secret else user
+    name = quote(settings.app_db_name.strip() or "sentinel", safe="")
+    return f"postgresql+psycopg2://{credentials}@{settings.app_db_host.strip()}:{settings.app_db_port}/{name}"
 
 
 def get_settings() -> Settings:

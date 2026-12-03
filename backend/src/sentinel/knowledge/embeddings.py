@@ -165,6 +165,36 @@ class OllamaEmbeddingProvider:
         return parsed
 
 
+class CpuEmbeddingProvider(OllamaEmbeddingProvider):
+    """Phase 35: nomic-embed-text served by llama.cpp's llama-server on 127.0.0.1 (OpenAI-compatible API)."""
+
+    provider_name = "cpu"
+
+    def __init__(self, base_url: str, model_file: str, timeout: float, batch_size: int = 16) -> None:
+        super().__init__(base_url, "nomic-embed-text", timeout, batch_size)
+        self.url = base_url.rstrip("/") + "/v1/embeddings"
+        self.model = model_file.removesuffix(".gguf")
+
+    def _embed(self, texts: list[str]) -> list[list[float]]:
+        vectors: list[list[float]] = []
+        if not texts:
+            return vectors
+        try:
+            with httpx.Client(timeout=self.timeout, trust_env=False) as client:
+                for start in range(0, len(texts), self.batch_size):
+                    batch = texts[start:start + self.batch_size]
+                    response = client.post(self.url, json={"input": batch})
+                    response.raise_for_status()
+                    body = response.json()
+                    data = body.get("data") if isinstance(body, dict) else None
+                    ordered = sorted(data, key=lambda item: item.get("index", 0)) if isinstance(data, list) else None
+                    raw = [item.get("embedding") for item in ordered] if ordered is not None else None
+                    vectors.extend(self._parse({"embeddings": raw}, len(batch)))
+        except httpx.HTTPError as exc:
+            raise EmbeddingError("The CPU embedding model did not answer. Start it in Admin, Local CPU model.") from exc
+        return vectors
+
+
 class RemoteEmbeddingProvider:
     """Remote embeddings run only after an explicit approval and privacy disclosure."""
 
@@ -230,10 +260,38 @@ class RemoteEmbeddingProvider:
         return [_checked_vector(item, self.dimensions) for item in raw]
 
 
+class KeywordOnlyEmbeddingProvider:
+    """Phase 34: no embedding at all. Used on PostgreSQL without pgvector (or APP_DB_VECTORS=off)."""
+
+    provider_name = "none"
+    model = "keywords-only"
+    disclosure = "Knowledge search uses keywords only. No embedding model is used."
+
+    def embed_documents_sync(self, texts: list[str]) -> list[list[float]]:
+        return [[] for _text in texts]
+
+    def embed_query_sync(self, text: str) -> list[float]:
+        return []
+
+    async def embed_documents(self, texts: list[str]) -> list[list[float]]:
+        return self.embed_documents_sync(texts)
+
+    async def embed_query(self, text: str) -> list[float]:
+        return []
+
+
 def build_embedding_provider(
     settings: Settings,
 ) -> HashingEmbeddingProvider | OllamaEmbeddingProvider | RemoteEmbeddingProvider:
     """Return the configured provider. Local never fails over to a remote service."""
+    if settings.local_llm == "code" and settings.embedding_provider in {"ollama", "cpu"}:
+        # Phase 35: no Ollama. The CPU embedding model when one is configured, otherwise word hashing.
+        if settings.code_llm_embed_file.strip():
+            return CpuEmbeddingProvider(
+                f"http://127.0.0.1:{settings.code_llm_port + 1}", settings.code_llm_embed_file,
+                settings.embedding_timeout_seconds,
+            )
+        return HashingEmbeddingProvider(settings.embedding_dimensions, settings.embedding_model)
     if settings.embedding_provider == "ollama":
         return OllamaEmbeddingProvider(
             settings.embedding_local_url,

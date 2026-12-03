@@ -3,6 +3,7 @@
 import importlib
 from unittest.mock import patch
 
+import pytest
 from fastapi.testclient import TestClient
 
 from sentinel.adapters.oracle.activity import ActivityAccessError
@@ -249,6 +250,7 @@ def test_empty_rman_job_still_returns_the_recovery_area(settings, sessions, make
 
 
 def test_pictures_share_one_oracle_session_per_request(settings, sessions, make_target, monkeypatch) -> None:
+    """With the Phase 32 pool switched off, a picture still logs on once and reads everything on that session."""
     from sentinel.adapters.oracle import activity as activity_module
     from sentinel.api.v1 import graph as graph_module
 
@@ -274,7 +276,7 @@ def test_pictures_share_one_oracle_session_per_request(settings, sessions, make_
         kinds.append(kind)
         return [], ""
 
-    live = settings.model_copy(update={"synthetic_mode": False})
+    live = settings.model_copy(update={"synthetic_mode": False, "oracle_pool_enabled": False})
     monkeypatch.setattr(activity_module, "collect_rows", collect)
     monkeypatch.setattr("sentinel.adapters.oracle.connection.OracleConnectionManager", FakeManager)
     target_id = make_target(alias="PDBORCL")
@@ -294,10 +296,20 @@ def test_pictures_share_one_oracle_session_per_request(settings, sessions, make_
     assert response.json()["detail"] is False
 
 
-def test_failed_logon_reports_every_card_and_does_not_error(settings, sessions, make_target, monkeypatch) -> None:
+@pytest.mark.parametrize("pooled", [True, False])
+def test_failed_logon_reports_every_card_and_does_not_error(settings, sessions, make_target, monkeypatch, pooled) -> None:
     import oracledb
 
+    from sentinel.adapters.oracle import pool
     from sentinel.api.v1 import graph as graph_module
+
+    class FailingPool:
+        def acquire(self):
+            raise oracledb.Error("ORA-12541: TNS:no listener")
+
+    monkeypatch.setattr(pool.oracledb, "create_pool", lambda **_kwargs: FailingPool())
+    monkeypatch.setattr(pool, "_password", lambda _settings: "secret")
+    monkeypatch.setattr(pool, "REGISTRY", pool.PoolRegistry())
 
     class FailingManager:
         def __init__(self, _settings) -> None:
@@ -309,7 +321,7 @@ def test_failed_logon_reports_every_card_and_does_not_error(settings, sessions, 
         async def close_connection(self, _connection) -> None:
             raise AssertionError("nothing to close")
 
-    live = settings.model_copy(update={"synthetic_mode": False})
+    live = settings.model_copy(update={"synthetic_mode": False, "oracle_pool_enabled": pooled})
     monkeypatch.setattr("sentinel.adapters.oracle.connection.OracleConnectionManager", FailingManager)
     target_id = make_target(alias="PDBORCL")
     client = _client(settings, sessions)

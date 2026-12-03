@@ -1,0 +1,145 @@
+/*
+ * Phase 33: portal looks. See Phase_33_Portal_Looks.md, section 4.
+ *
+ * Sentinel light (the default) defines no --c-* token: every rule in styles.css, acbs.css and
+ * license.css is written var(--c-<token>, <today's colour>), so the fallback applies and the
+ * portal looks exactly as before. Each other look defines EVERY token below, under
+ * :root[data-look="<name>"]. Phase33.test.tsx fails when a token used anywhere is missing here.
+ */
+
+:root[data-look="operator_console"] {
+  color-scheme: dark;
+
+  /* Slate: from the brightest surface (panel) to the strongest text (ink). In a dark look the
+     order of lightness runs the other way, so each role keeps its contrast. */
+  --c-panel: #121512;
+  --c-raised: #161a16;
+  --c-bg: #0c0e0c;
+  --c-fill: #1a1f1a;
+  --c-line: #262c26;
+  --c-line-strong: #343c34;
+  --c-faint: #4a554a;
+  --c-subtle: #627062;
+  --c-muted: #7a887a;
+  --c-soft: #94a294;
+  --c-text: #b3c0b3;
+  --c-strong: #cbd8cb;
+  --c-ink: #e3eee0;
+  --c-on-strong: #0a0d0a;
+
+  /* Families: wash and tint are backgrounds, line is a border, main and strong are the colour,
+     ink is coloured text. */
+  --c-accent-wash: #102016;
+  --c-accent-tint: #15301f;
+  --c-accent-line: #23573a;
+  --c-accent-main: #4ade80;
+  --c-accent-strong: #6ee79a;
+  --c-accent-ink: #a7f3c0;
+
+  --c-good-wash: #0e1f19;
+  --c-good-tint: #123326;
+  --c-good-line: #1f5c45;
+  --c-good-main: #34d399;
+  --c-good-strong: #6ee7b7;
+  --c-good-ink: #a7f3d0;
+
+  --c-warn-wash: #221a0a;
+  --c-warn-tint: #33260c;
+  --c-warn-line: #6b4f12;
+  --c-warn-main: #fbbf24;
+  --c-warn-strong: #fcd34d;
+  --c-warn-ink: #fde68a;
+
+  --c-bad-wash: #261113;
+  --c-bad-tint: #3a1619;
+  --c-bad-line: #7f2a32;
+  --c-bad-main: #f87171;
+  --c-bad-strong: #fca5a5;
+  --c-bad-ink: #fecaca;
+
+  --c-violet-wash: #1c1628;
+  --c-violet-tint: #2a2140;
+  --c-violet-line: #4c3d75;
+  --c-violet-main: #a78bfa;
+  --c-violet-strong: #c4b5fd;
+  --c-violet-ink: #ddd6fe;
+
+  /* Translucent: the console is flat, but keeps a visible focus ring. */
+  --c-shadow: transparent;
+  --c-backdrop: rgba(0, 0, 0, .65);
+  --c-glow: rgba(74, 222, 128, .35);
+  --c-highlight: rgba(255, 255, 255, .12);
+
+  /* Charts (TimelineChart, ForecastPanel, WaitCharts, WaitStats). */
+  --c-chart-grid: #262c26;
+  --c-chart-tick: #7a887a;
+  --c-series-1: #4ade80;
+  --c-series-2: #fbbf24;
+  --c-series-3: #38bdf8;
+  --c-series-4: #f472b6;
+  --c-series-5: #a78bfa;
+  --c-series-6: #34d399;
+  --c-series-7: #fb923c;
+  --c-series-8: #f87171;
+  --c-series-9: #60a5fa;
+  --c-series-10: #a3e635;
+
+  --c-font: Consolas, 'Cascadia Mono', 'Courier New', monospace;
+  --c-font-head: Consolas, 'Cascadia Mono', 'Courier New', monospace;
+}
+
+/* Shape: square-ish corners, no gradient on the brand mark, no negative tracking on monospace. */
+:root[data-look="operator_console"] :is(
+  .panel, .metric-card, .metric-icon, .button, .icon-button, .refresh-select, .filter-control, .chart-select,
+  .look-select, .state-panel, .forecast-card, .login-card, .login-submit, .notification-panel, .dialog-card,
+  .config-section, .admin-grid section, .proposal-card, .copilot-section, .copilot-query, .copilot-send,
+  .graph-details, .graph-active, .agent-finding, .agent-steps, .inline-error, .inline-success, .nav-link,
+  .database-icon, .section-icon, .monitoring-warning, .registration-warning, .evidence-block, .look-option
+) {
+  border-radius: 3px;
+}
+:root[data-look="operator_console"] :is(.health-badge, .count-pill, .auto-state, .environment-tag, .severity-badge, .incident-status-badge, .agent-status, .agent-chip) {
+  border-radius: 2px;
+}
+:root[data-look="operator_console"] .brand-mark { background: var(--c-accent-main); box-shadow: none; border-radius: 3px; color: var(--c-on-strong); }
+:root[data-look="operator_console"] :is(h1, h2, h3, .brand-name, .metric-value, .panel-heading h2) { letter-spacing: 0; }
+:root[data-look="operator_console"] h1 { font-size: 26px; }
+/* Gradients written light-to-dark keep a dark centre once the bands flip, so the badges that carry
+   on-strong text get a light console gradient; the empty ones a quiet grey with readable text. */
+:root[data-look="operator_console"] .graph-oval strong { background: radial-gradient(circle at 50% 30%, var(--c-accent-ink), var(--c-accent-main) 72%); }
+:root[data-look="operator_console"] :is(.graph-pill-empty, .graph-oval-empty strong) { background: var(--c-line-strong); color: var(--c-soft); }
+
+/* Admin "Portal look" previews: each shows its own look, whatever look is active, so the colours
+   are fixed here on purpose. */
+.look-preview { display: grid; grid-template-columns: 22px 1fr 1fr; gap: 5px; height: 54px; padding: 6px; border-radius: 6px; }
+.look-preview i { display: block; border-radius: 3px; }
+.look-preview i:first-child { grid-row: span 2; }
+.look-preview-sentinel_light { background: #f5f7fb; border: 1px solid #e5eaf1; }
+.look-preview-sentinel_light i { background: #fff; border: 1px solid #e8edf4; }
+.look-preview-sentinel_light i:first-child { background: #566fe7; border-color: #566fe7; }
+.look-preview-operator_console { background: #0c0e0c; border: 1px solid #262c26; }
+.look-preview-operator_console i { background: #121512; border: 1px solid #2a312a; border-radius: 0; }
+.look-preview-operator_console i:first-child { background: #4ade80; border-color: #4ade80; }
+.look-preview-operator_console i:last-child { border-color: #fbbf24; }
+
+/* License page and banner. license.css must stay identical to the ACBS Sentinel copy, so its
+   colours are given console tokens here, one rule per license.css rule that has a colour. */
+:root[data-look="operator_console"] .license-locked { color: var(--c-bad-ink); background: var(--c-bad-wash); border: 1px solid var(--c-bad-tint); }
+:root[data-look="operator_console"] .license-facts dt { color: var(--c-muted); }
+:root[data-look="operator_console"] .license-facts dd { color: var(--c-ink); }
+:root[data-look="operator_console"] .license-product { border: 1px solid var(--c-good-tint); background: var(--c-raised); }
+:root[data-look="operator_console"] .license-product-off { border-color: var(--c-line); background: var(--c-raised); }
+:root[data-look="operator_console"] .license-product header { color: var(--c-good-ink); }
+:root[data-look="operator_console"] .license-product-off header { color: var(--c-muted); }
+:root[data-look="operator_console"] .license-product header strong { color: var(--c-ink); }
+:root[data-look="operator_console"] .license-on { color: var(--c-ink); }
+:root[data-look="operator_console"] .license-on > span:first-child { color: var(--c-good-ink); }
+:root[data-look="operator_console"] .license-off { color: var(--c-subtle); }
+:root[data-look="operator_console"] .license-form label { color: var(--c-text); }
+:root[data-look="operator_console"] .license-form textarea { border: 1px solid var(--c-line-strong); }
+:root[data-look="operator_console"] .license-form textarea:focus { outline: 2px solid var(--c-accent-main); }
+:root[data-look="operator_console"] .license-done { color: var(--c-good-ink); }
+:root[data-look="operator_console"] .license-banner { color: var(--c-warn-ink); background: var(--c-warn-wash); border-bottom: 1px solid var(--c-warn-line); }
+:root[data-look="operator_console"] .license-banner-urgent { color: var(--c-bad-ink); background: var(--c-bad-wash); border-bottom-color: var(--c-bad-tint); }
+:root[data-look="operator_console"] .license-lock-note { color: var(--c-muted); }
+:root[data-look="operator_console"] .license-form textarea { color: var(--c-ink); background: var(--c-panel); }

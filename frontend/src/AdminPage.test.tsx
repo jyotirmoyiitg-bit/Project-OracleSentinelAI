@@ -26,6 +26,9 @@ describe('Administration page', () => {
     vi.stubGlobal('fetch', vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input)
       if (url.endsWith('/admin/platform')) return Promise.resolve(json(platform))
+      // Phase 34: the application database panel reads its own summary.
+      if (url.endsWith('/admin/app-database')) return Promise.resolve(json(appDatabase))
+      if (url.endsWith('/admin/cpu-model')) return Promise.resolve(json(cpuModel))
       if (url.endsWith('/admin/operators')) return Promise.resolve(json({ items: [] }))
       if (url.endsWith('/admin/config') && (!init || init.method === undefined)) {
         return Promise.resolve(json({ items: [{ key: 'log_level', value: 'INFO', updated_at: '2026-11-13T00:00:00', section: 'Logging', editable: true }] }))
@@ -55,6 +58,9 @@ describe('Administration page', () => {
     vi.stubGlobal('fetch', vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input)
       if (url.endsWith('/admin/platform')) return Promise.resolve(json(platform))
+      // Phase 34: the application database panel reads its own summary.
+      if (url.endsWith('/admin/app-database')) return Promise.resolve(json(appDatabase))
+      if (url.endsWith('/admin/cpu-model')) return Promise.resolve(json(cpuModel))
       if (url.endsWith('/admin/config')) return Promise.resolve(json({ items: [] }))
       if (url.endsWith('/admin/operators') && init?.method === 'POST') {
         const body = JSON.parse(String(init.body)) as { username: string; password: string; role: string }
@@ -114,6 +120,19 @@ describe('Administration page', () => {
     expect(calls[3].body).toEqual({ enabled: false })
   })
 })
+
+const appDatabase = {
+  ok: true, message: 'Connected.', server_version: '16.4', pgvector: 'in_use', search_mode: 'vectors', schema_version: '0013',
+  schema_head: '0013', tables: 41, location: 'docker', source: 'DATABASE_URL', backend: 'postgresql', host: 'localhost',
+  port: 5432, database: 'sentinel', user: 'postgres', password_set: true, vectors_setting: 'auto', env_file: '.env', restart_needed: false,
+}
+
+const cpuModel = {
+  local_llm: 'ollama', runtime: 'llama_cpp', model_file: 'qwen2.5-coder-3b-instruct-q4_k_m.gguf', embed_file: '', threads: 7,
+  context: 4096, answer_seconds: 25, processes: {}, last_error: '',
+  files: { folder: 'models', manifest: false, message: 'No manifest.json in models.', files: [], ready: {} },
+  import: { state: 'idle', message: '', current: '', copied_bytes: 0, total_bytes: 0 },
+}
 
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })

@@ -1,5 +1,6 @@
 """Memory-structure snapshot for one database. Each reading fails on its own."""
 
+import asyncio
 from collections.abc import Awaitable, Callable
 from datetime import datetime
 
@@ -359,13 +360,12 @@ async def _synthetic_reader(_settings: Settings, _alias: str, kind: str) -> tupl
 async def load_memory(settings: Settings, alias: str, reader: Reader | None = None) -> MemoryPicture:
     """Read SGA, PGA, and background sessions. One failed reading does not clear the others."""
     source = reader or (_synthetic_reader if settings.synthetic_mode else read_rows)
-    groups = []
-    notes: list[str | None] = []
-    for kind in (
+    kinds = (
         "get_sga_components", "get_pga_status", "get_background_processes",
         "get_buffer_hit_ratio", "get_shared_pool_free", "get_memory_management", "get_data_guard",
-    ):
-        rows, note = await _read(settings, alias, kind, source)
-        groups.append(rows)
-        notes.append(note)
+    )
+    # Phase 32: the readings run at the same time; gather keeps their order.
+    results = await asyncio.gather(*(_read(settings, alias, kind, source) for kind in kinds))
+    groups = [rows for rows, _note in results]
+    notes: list[str | None] = [note for _rows, note in results]
     return assemble(groups[0], groups[1], groups[2], groups[3], groups[4], groups[5], groups[6], notes)

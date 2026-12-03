@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
 import { ApiError, getPlatform, listAppConfig, updateAppConfig, type AppConfigItem, type PlatformSummary } from './api'
 import { OperatorsPanel } from './AdminOperators'
+import { AppDatabasePanel } from './AdminAppDatabase'
+import { CpuModelPanel } from './AdminCpuModel'
+import { LOOKS, isLook, lookLabel, type Look } from './look'
 
 function draftFor(value: unknown): string {
   return typeof value === 'string' ? value : JSON.stringify(value)
@@ -21,10 +24,14 @@ export function AdminPage({
   onOpenRegistry,
   onRefreshStatus,
   currentUser = '',
+  portalLook = 'sentinel_light',
+  onPortalLookSaved = () => undefined,
 }: {
   onOpenRegistry: () => void
   onRefreshStatus: (refreshing: boolean, callback: () => void) => void
   currentUser?: string
+  portalLook?: Look
+  onPortalLookSaved?: (look: Look) => void
 }) {
   const [platform, setPlatform] = useState<PlatformSummary | null>(null)
   const [config, setConfig] = useState<AppConfigItem[] | null>(null)
@@ -34,6 +41,27 @@ export function AdminPage({
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [saving, setSaving] = useState('')
+  const [lookSaving, setLookSaving] = useState<Look | null>(null)
+
+  // Phase 33: the portal default look. Saved like any setting (audited as config.update).
+  async function saveLook(look: Look) {
+    if (look === portalLook) return
+    setLookSaving(look)
+    setError('')
+    setNotice('')
+    try {
+      const saved = await updateAppConfig('portal_look', look)
+      const value = isLook(saved.value) ? saved.value : look
+      setConfig((current) => current?.map((row) => row.key === 'portal_look' ? { ...row, value, updated_at: saved.updated_at || row.updated_at } : row) ?? current)
+      setDrafts((current) => ({ ...current, portal_look: value }))
+      onPortalLookSaved(value)
+      setNotice(`Portal look set to ${lookLabel(value)}. Users who chose their own look keep it.`)
+    } catch (reason: unknown) {
+      setError(reason instanceof Error ? reason.message : 'Could not save the portal look.')
+    } finally {
+      setLookSaving(null)
+    }
+  }
 
   useEffect(() => {
     const load = () => {
@@ -92,6 +120,7 @@ export function AdminPage({
         const saved = await updateAppConfig(item.key, value)
         setConfig((current) => current?.map((row) => row.key === item.key ? { ...row, value: saved.value, updated_at: saved.updated_at || row.updated_at } : row) ?? current)
         setDrafts((current) => ({ ...current, [item.key]: draftFor(saved.value) }))
+        if (item.key === 'portal_look' && isLook(saved.value)) onPortalLookSaved(saved.value)
       }
       setEditing(null)
       setNotice(`${name} saved.`)
@@ -145,6 +174,29 @@ export function AdminPage({
           </section>
         </div>
       )}
+      <AppDatabasePanel />
+      <CpuModelPanel />
+      <section className="look-panel" aria-labelledby="look-title">
+        <h2 id="look-title">Portal look</h2>
+        <p>The default look for everyone. Each user can still choose a look for their own browser from the top bar.</p>
+        <div className="look-options" role="radiogroup" aria-label="Portal default look">
+          {LOOKS.map((look) => (
+            <button
+              key={look.id}
+              type="button"
+              role="radio"
+              aria-checked={portalLook === look.id}
+              className={`look-option${portalLook === look.id ? ' look-option-selected' : ''}`}
+              disabled={lookSaving !== null}
+              onClick={() => { void saveLook(look.id) }}
+            >
+              <span className={`look-preview look-preview-${look.id}`} aria-hidden="true"><i /><i /><i /></span>
+              <strong>{look.label}</strong>
+              <small>{lookSaving === look.id ? 'Saving…' : portalLook === look.id ? 'Portal default' : look.note}</small>
+            </button>
+          ))}
+        </div>
+      </section>
       <OperatorsPanel currentUser={currentUser} />
       <section className="config-editor" aria-labelledby="config-title">
         <h2 id="config-title">Configuration</h2>

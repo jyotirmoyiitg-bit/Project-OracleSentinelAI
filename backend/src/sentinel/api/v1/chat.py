@@ -31,6 +31,8 @@ class ChatThreadRequest(BaseModel):
 class ChatMessageRequest(BaseModel):
     content: str = Field(min_length=1, max_length=2000)
     model_choice: Literal["local", "anthropic", "openai"] | None = None
+    # Phase 35: wait longer for the CPU model (code_llm_agent_seconds) instead of the usual answer budget.
+    slow: bool = False
 
 
 def _settings(request: Request) -> Settings:
@@ -140,7 +142,8 @@ async def create_message(
     gateway = resolve_gateway(
         settings, caller, body.model_choice, SecretResolver(settings.secret_key),
     )
-    orchestrator = Orchestrator(settings, gateway)
+    wait = settings.code_llm_agent_seconds if body.slow and settings.local_llm == "code" else None
+    orchestrator = Orchestrator(settings, gateway, wait_seconds=wait)
     with _factory(request).begin() as session:
         thread = _existing(session, thread_id, caller)
         answer = await orchestrator.answer(session, thread, caller, body.content)

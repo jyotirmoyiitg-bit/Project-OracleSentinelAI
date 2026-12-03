@@ -3,7 +3,7 @@ import type { GraphWaitEvent, GraphWaits } from './api'
 const NEEDS_SAMPLE = 'Needs a second sample.'
 const NOT_COLLECTED = 'Not collected.'
 const CPU = 'CPU time'
-const CLASS_COLORS = ['#3b5bdb', '#f59f00', '#e8590c', '#2f9e44', '#ae3ec9', '#0c8599', '#c92a2a', '#5c7cfa', '#e67700', '#087f5b']
+const CLASS_COLORS = ['var(--c-series-1, #3b5bdb)', 'var(--c-series-2, #f59f00)', 'var(--c-series-3, #e8590c)', 'var(--c-series-4, #2f9e44)', 'var(--c-series-5, #ae3ec9)', 'var(--c-series-6, #0c8599)', 'var(--c-series-7, #c92a2a)', 'var(--c-series-8, #5c7cfa)', 'var(--c-series-9, #e67700)', 'var(--c-series-10, #087f5b)']
 
 export interface WaitSample {
   id: string
@@ -227,7 +227,7 @@ function ChartLines({ points, classes }: { points: WaitPoint[]; classes: string[
     <>
       {[0, 1, 2, 3].map((mark) => {
         const y = 16 + (height / 3) * mark
-        return <line key={mark} x1="28" y1={y} x2="628" y2={y} stroke="#e6ebf2" />
+        return <line key={mark} x1="28" y1={y} x2="628" y2={y} stroke="var(--c-chart-grid, #e6ebf2)" />
       })}
       {classes.map((name, index) => {
         const color = CLASS_COLORS[index % CLASS_COLORS.length]

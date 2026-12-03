@@ -16,9 +16,12 @@ EMBEDDING_DIMENSIONS = 128
 
 def upgrade() -> None:
     postgresql = _dialect() == "postgresql"
-    if postgresql:
+    # Phase 34: a local PostgreSQL without pgvector (or APP_DB_VECTORS=off) keeps a JSON column, as SQLite does,
+    # and knowledge search uses full text only. A database that already ran this migration is not affected.
+    vectors = postgresql and _uses_vectors()
+    if vectors:
         op.execute("CREATE EXTENSION IF NOT EXISTS vector")
-    embedding = Vector(EMBEDDING_DIMENSIONS) if postgresql else sa.JSON()
+    embedding = Vector(EMBEDDING_DIMENSIONS) if vectors else sa.JSON()
     search_vector = TSVECTOR() if postgresql else sa.Text()
     op.create_table(
         "documents",
@@ -65,11 +68,12 @@ def upgrade() -> None:
         ),
     )
     op.create_index("ix_document_chunks_document", "document_chunks", ["document_id", "document_version"])
-    if postgresql:
+    if vectors:
         op.execute(
             "CREATE INDEX IF NOT EXISTS ix_document_chunks_embedding_cosine "
             "ON document_chunks USING hnsw (embedding vector_cosine_ops)",
         )
+    if postgresql:
         op.execute(
             "CREATE INDEX IF NOT EXISTS ix_document_chunks_content_tsv ON document_chunks USING gin (content_tsv)",
         )
@@ -87,3 +91,14 @@ def downgrade() -> None:
 
 def _dialect() -> str:
     return op.get_context().dialect.name
+
+
+def _uses_vectors() -> bool:
+    from sentinel.knowledge.vectors import migration_uses_vectors, vectors_setting
+
+    context = op.get_context()
+    setting = vectors_setting(context.config.attributes if context.config is not None else None)
+    if context.as_sql:
+        # Offline (--sql): there is no server to ask, so the setting decides.
+        return setting != "off"
+    return migration_uses_vectors(op.get_bind(), setting)

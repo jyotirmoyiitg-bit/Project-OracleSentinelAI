@@ -192,6 +192,10 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             except Exception:
                 logger.exception("Graph history sampler failed to start")
                 graph_sampler = None
+        # Phase 35: with LOCAL_LLM=code, start the CPU model in the background when its files are verified.
+        from sentinel.ai.cpu_runtime import RUNTIME
+
+        RUNTIME.autostart(settings)
         app.state.collector_scheduler = scheduler
         app.state.graph_sampler = graph_sampler
         app.state.agent_scheduler = agent_scheduler
@@ -209,6 +213,11 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             if graph_sampler:
                 await asyncio.to_thread(graph_sampler.stop)
     finally:
+        from sentinel.adapters.oracle.pool import REGISTRY
+        from sentinel.ai.cpu_runtime import RUNTIME as CPU_RUNTIME
+
+        await asyncio.to_thread(REGISTRY.close_all)
+        await asyncio.to_thread(CPU_RUNTIME.stop)
         engine.dispose()
 
 

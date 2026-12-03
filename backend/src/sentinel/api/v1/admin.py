@@ -1,23 +1,33 @@
 """Platform administration. Stored settings can be changed by an administrator. Secrets stay out."""
 
+import time
 import uuid
 from typing import Annotated, Any, cast
 
+from cryptography.fernet import Fernet
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
+from sentinel.ai import cpu_files
+from sentinel.ai.cpu_runtime import RUNTIME
 from sentinel.ai.gateway import hosted_is_configured
+from sentinel.ai.providers.cpu import CpuChatProvider
+from sentinel.ai.types import ProviderError
 from sentinel.auth.passwords import hash_password, password_problem
 from sentinel.auth.rbac import PermissionDenied, require
 from sentinel.auth.sessions import forget
 from sentinel.collectors.normalization import utcnow
+from sentinel.config import env_file
 from sentinel.config.settings import Settings
 from sentinel.config.store import ConfigUpdateError, list_public_config, update_public_config
 from sentinel.knowledge.acl import Caller, caller_from_headers
 from sentinel.observability.audit import record
 from sentinel.observability.retention import RETENTION_DAYS
+from sentinel.persistence.app_database import connection_parts, try_connection
+from sentinel.persistence.app_database import describe as describe_app_database
+from sentinel.persistence.app_database import saved_password as saved_app_database_password
 from sentinel.persistence.models import AppConfig, DatabaseTarget, OperatorAccount, TargetCredential
 from sentinel.rules.yaml_loader import load_rules
 
@@ -371,3 +381,241 @@ def _audit_config(request: Request, caller: Caller, key: str, outcome: str) -> N
             )
     except HTTPException:
         return
+
+
+# Phase 34: the application database (PostgreSQL). Its credentials live in .env, never in app_config.
+
+
+class AppDatabaseValues(BaseModel):
+    location: str = Field(default="local", pattern="^(docker|local)$")
+    host: str = Field(min_length=1, max_length=255)
+    port: int = Field(default=5432, ge=1, le=65535)
+    database: str = Field(min_length=1, max_length=63)
+    user: str = Field(min_length=1, max_length=63)
+    password: str = Field(default="", max_length=256)
+    vectors: str = Field(default="auto", pattern="^(auto|off)$")
+    force: bool = False
+
+
+def _engine(request: Request) -> Any:
+    with _factory(request)() as session:
+        return session.get_bind()
+
+
+def _audit_database(request: Request, caller: Caller, outcome: str, detail: dict[str, object]) -> None:
+    try:
+        with _factory(request).begin() as session:
+            record(
+                session, principal=caller.principal, action="app_database.update", target="app_database",
+                outcome=outcome, correlation_id=str(uuid.uuid4()), detail=detail,
+            )
+    except HTTPException:
+        return
+
+
+@router.get("/app-database")
+def app_database(
+    request: Request,
+    caller: Annotated[Caller, Depends(_caller)],
+    settings: Annotated[Settings, Depends(_settings)],
+) -> dict[str, object]:
+    try:
+        require(caller, "platform.read")
+    except PermissionDenied as exc:
+        raise _deny(exc) from exc
+    summary = describe_app_database(settings, _engine(request))
+    summary["env_file"] = env_file.ROOT_ENV.name
+    summary["restart_needed"] = _pending_restart(settings)
+    return summary
+
+
+@router.post("/app-database/test")
+def app_database_test(
+    body: AppDatabaseValues,
+    caller: Annotated[Caller, Depends(_caller)],
+    settings: Annotated[Settings, Depends(_settings)],
+) -> dict[str, object]:
+    try:
+        require(caller, "config.write")
+    except PermissionDenied as exc:
+        raise _deny(exc) from exc
+    return try_connection(settings, body.model_dump()).as_dict()
+
+
+@router.put("/app-database")
+def app_database_save(
+    body: AppDatabaseValues,
+    request: Request,
+    caller: Annotated[Caller, Depends(_caller)],
+    settings: Annotated[Settings, Depends(_settings)],
+) -> dict[str, object]:
+    try:
+        require(caller, "config.write")
+    except PermissionDenied as exc:
+        _audit_database(request, caller, "denied", {})
+        raise _deny(exc) from exc
+    facts = try_connection(settings, body.model_dump())
+    if not facts.ok and not body.force:
+        raise HTTPException(status_code=400, detail=f"Not saved. {facts.message} Tick Save anyway to keep these values.")
+    password = body.password or saved_app_database_password(settings)
+    try:
+        encrypted = Fernet(settings.secret_key.encode("ascii")).encrypt(password.encode("utf-8")).decode("ascii")
+    except (ValueError, TypeError) as exc:
+        raise HTTPException(
+            status_code=400,
+            detail="SECRET_KEY is not an encryption key, so the password cannot be stored safely. "
+            "Run scripts/encrypt-secret.py key and set SECRET_KEY first.",
+        ) from exc
+    updates = {
+        "APP_DB_LOC_POSTGRES": body.location,
+        "APP_DB_HOST": body.host.strip(),
+        "APP_DB_PORT": str(body.port),
+        "APP_DB_NAME": body.database.strip(),
+        "APP_DB_USER": body.user.strip(),
+        "APP_DB_PASSWORD": encrypted,
+        "APP_DB_VECTORS": body.vectors,
+    }
+    try:
+        backup = env_file.update_env_file(updates, env_file.ROOT_ENV)
+    except env_file.EnvFileError as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+    detail: dict[str, object] = {"keys": sorted(updates), "location": body.location, "tested": facts.ok}
+    _audit_database(request, caller, "updated", detail)
+    return {
+        "saved": True,
+        "tested": facts.ok,
+        "message": "Saved to .env. Restart the API to use the new database settings.",
+        "backup": backup.name if backup else "",
+        "facts": facts.as_dict(),
+    }
+
+
+def _pending_restart(settings: Settings) -> bool:
+    """True when .env names another host, port, database or user than the running connection."""
+    current = connection_parts(settings)
+    wanted = {
+        "host": env_file.read_env_value("APP_DB_HOST", env_file.ROOT_ENV),
+        "port": env_file.read_env_value("APP_DB_PORT", env_file.ROOT_ENV),
+        "database": env_file.read_env_value("APP_DB_NAME", env_file.ROOT_ENV),
+        "user": env_file.read_env_value("APP_DB_USER", env_file.ROOT_ENV),
+    }
+    if not wanted["host"]:
+        return False
+    return any(str(current[key]) != str(value) for key, value in wanted.items() if value)
+
+
+# Phase 35: the local CPU model (llama.cpp). Files are imported from a folder and checked against manifest.json.
+
+
+class CpuImport(BaseModel):
+    folder: str = Field(min_length=3, max_length=500)
+
+
+def _cpu_guard(caller: Caller, permission: str) -> None:
+    try:
+        require(caller, permission)
+    except PermissionDenied as exc:
+        raise _deny(exc) from exc
+
+
+def _cpu_audit(request: Request, caller: Caller, action: str, detail: dict[str, object]) -> None:
+    try:
+        with _factory(request).begin() as session:
+            record(
+                session, principal=caller.principal, action=f"cpu_model.{action}", target="cpu_model",
+                outcome="done", correlation_id=str(uuid.uuid4()), detail=detail,
+            )
+    except HTTPException:
+        return
+
+
+@router.get("/cpu-model")
+def cpu_model(
+    caller: Annotated[Caller, Depends(_caller)],
+    settings: Annotated[Settings, Depends(_settings)],
+) -> dict[str, object]:
+    _cpu_guard(caller, "platform.read")
+    return {
+        **RUNTIME.status(settings),
+        "files": cpu_files.verify(settings, hash_files=False),
+        "import": cpu_files.IMPORTER.status(),
+    }
+
+
+@router.post("/cpu-model/verify")
+def cpu_model_verify(
+    request: Request,
+    caller: Annotated[Caller, Depends(_caller)],
+    settings: Annotated[Settings, Depends(_settings)],
+) -> dict[str, object]:
+    _cpu_guard(caller, "config.write")
+    result = cpu_files.verify(settings, hash_files=True)
+    _cpu_audit(request, caller, "verify", {"message": str(result.get("message", ""))[:200]})
+    return result
+
+
+@router.post("/cpu-model/import")
+def cpu_model_import(
+    body: CpuImport,
+    request: Request,
+    caller: Annotated[Caller, Depends(_caller)],
+    settings: Annotated[Settings, Depends(_settings)],
+) -> dict[str, object]:
+    _cpu_guard(caller, "config.write")
+    try:
+        started = cpu_files.IMPORTER.start(settings, body.folder)
+    except cpu_files.ModelFilesError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    _cpu_audit(request, caller, "import", {"folder": body.folder[:300]})
+    return started
+
+
+@router.post("/cpu-model/start")
+def cpu_model_start(
+    request: Request,
+    caller: Annotated[Caller, Depends(_caller)],
+    settings: Annotated[Settings, Depends(_settings)],
+) -> dict[str, object]:
+    _cpu_guard(caller, "config.write")
+    try:
+        status = RUNTIME.start(settings, hash_files=True)
+    except (RuntimeError, OSError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    _cpu_audit(request, caller, "start", {"model": settings.code_llm_model_file})
+    return status
+
+
+@router.post("/cpu-model/stop")
+def cpu_model_stop(
+    request: Request,
+    caller: Annotated[Caller, Depends(_caller)],
+    settings: Annotated[Settings, Depends(_settings)],
+) -> dict[str, object]:
+    _cpu_guard(caller, "config.write")
+    RUNTIME.stop()
+    _cpu_audit(request, caller, "stop", {})
+    return RUNTIME.status(settings)
+
+
+@router.post("/cpu-model/test")
+async def cpu_model_test(
+    caller: Annotated[Caller, Depends(_caller)],
+    settings: Annotated[Settings, Depends(_settings)],
+) -> dict[str, object]:
+    """One short prompt: time to answer and tokens per second. Nothing is stored."""
+    _cpu_guard(caller, "config.write")
+    if not RUNTIME.ready("chat"):
+        raise HTTPException(status_code=400, detail="The CPU model is not running.")
+    provider = CpuChatProvider(settings)
+    started = time.perf_counter()
+    try:
+        reply = await provider.generate(
+            [{"role": "user", "content": 'Reply with JSON {"assessment": "ready"} and nothing else.'}],
+            tools=None, structured_schema=None, correlation_id="cpu-test",
+        )
+    except ProviderError as exc:
+        raise HTTPException(status_code=502, detail=f"The CPU model did not answer ({exc}).") from exc
+    seconds = time.perf_counter() - started
+    rate = reply.completion_tokens / seconds if seconds > 0 and reply.completion_tokens else 0.0
+    return {"seconds": round(seconds, 2), "completion_tokens": reply.completion_tokens,
+            "tokens_per_second": round(rate, 1), "reply": reply.content[:200]}

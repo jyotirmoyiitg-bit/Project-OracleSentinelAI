@@ -201,6 +201,56 @@ Knowledge. An administrator uploads a PDF, DOCX, TXT, or Markdown file on the Kn
 
 Model-assisted routing. With a model enabled, a database question the fixed router cannot place is routed by the model to at most three approved readings. Set `AI_ROUTER_FALLBACK=false` in Admin, Language model to keep routing fixed only.
 
+## Phase 35 copilot without Ollama
+
+- No migration. `LOCAL_LLM=ollama` stays the default and works as before.
+- **Code answers:** Admin → Configuration → Local CPU model → `local_llm=code`. Every copilot answer is then built from the evidence in code, and labelled "Code answer". No model program is needed; `code_llm_runtime=none` forbids starting one.
+- **The CPU model (llama.cpp):**
+  - On a computer with internet, run `.\llm_local\Prepare-CpuModel.ps1` (`-ListOnly` first). It downloads about 2.1 GB for the 3B model.
+  - Copy the folder to the target, then Admin → Local CPU model → Import from folder → Start → Test.
+  - `llm_local\README.md` has the sizes, speeds and troubleshooting.
+- **Timing:** an answer waits `code_llm_answer_seconds` (25) for the CPU model, then shows the code answer. "Ask the CPU model again (slow)" waits `code_llm_agent_seconds` (180).
+- **One-script test of the offline stack:** `.\llm_local\Test-LocalStack.ps1`. It checks the local PostgreSQL; gets the model files (already in `models\`, `-ImportFrom` an FTP or USB copy, or a download when online); checks every SHA-256; falls back to code answers only; asks the copilot test questions; and puts the settings back. It does not touch ports 8000 and 5173.
+- **Live check:** `test_real_phase35\Verify_Phase35_Real.ps1 -TnsAlias <alias> -Interactive` sets `local_llm=code`, asks five questions, prints each answer's kind and time, restores the setting, and opens the database copilot. It stops the services on 8000 and 5173.
+
+## Phase 34 local PostgreSQL
+
+- No migration. Docker stays the default (`APP_DB_LOC_POSTGRES=docker`); an untouched `.env` works as before.
+- **Local PostgreSQL:** `.\postgres_local\Setup-LocalPostgres.ps1 -CheckOnly`, then `-GeneratePassword`, then restart the API. `postgres_local\README.md` covers the requirements, the switches and how to move data from Docker.
+- **Credentials:** Admin → Application database (PostgreSQL) → Change credentials. Test, then Save (to `.env`, with a timestamped backup, audited as `app_database.update`), then restart the API.
+- **Knowledge search** shows "Keywords only" when the server has no pgvector or `APP_DB_VECTORS=off`. After installing pgvector, run the script with `-EnableVectors`, then re-index the knowledge.
+- **DBA-run DDL:** `-ExportSql <file>` writes the complete schema without connecting.
+- **Launchers:** `test_real_phase33` and `test_real_phase34` skip Docker when `APP_DB_LOC_POSTGRES=local`. `test_real_phase34\Verify_Phase34_Real.ps1 -TnsAlias <alias> -Interactive` checks the Admin summary and Test connection, then opens Admin. It stops the services on 8000 and 5173.
+
+## Phase 33 portal looks
+
+- No migration and no Oracle work. Restart the API (it adds the `portal_look` setting) and reload the portal.
+- **Portal default:** Admin, Portal look sets the look for everyone: Sentinel light (as before) or Operator console. It is saved and audited (`config.update`) like any setting. It also appears under Configuration, Portal.
+- **A user's own look:** the Portal look selector in the top bar sets it for this browser only. Default follows the Admin setting. Clearing site data returns that browser to the default.
+- **Open portals:** a portal that is already open picks up a new default at its next page load or session check. The administrator's own portal switches at once.
+- **New CSS:** write colours as `var(--c-<token>, <colour>)`. `python frontend/scripts/tokenize_colours.py` converts new colours, and `Phase33.test.tsx` fails on a colour without a token, or on a token the console does not define.
+- **Live check:** `test_real_phase33\Verify_Phase33_Real.ps1 -TnsAlias <alias> -Interactive` switches the default through the Admin API and back, then opens the portal. It stops the services on 8000 and 5173.
+
+## Phase 32 faster tabs
+
+- No migration and no Oracle grant. Restart the API and reload the portal.
+- Switching back to a database tab within 30 s draws at once without reading Oracle. Older than 30 s, the tab draws at once from its last reading and reads again in the background; the heading's Collected time says when it was read. The refresh button and the portal's refresh timer always read Oracle.
+- The API keeps up to `oracle_pool_max` (4) Oracle sessions per database open for the portal, as GSYSTEM, module "Oracle Sentinel", action "Portal reading" (ACBS: "ACBS EOD reading"). They close after `oracle_pool_idle_seconds` (300) unused, and all close when the API stops. Settings: Admin, Oracle section.
+- A DBA who does not want idle monitoring sessions: set `oracle_pool_enabled` to false (Admin, Oracle). The portal then logs on for every reading, as before Phase 32; the kept readings in the portal still apply.
+- Pages slow again after a VPN drop: the pool checks a connection idle over a minute before use and replaces a dead one, so the next reading recovers on its own.
+- Measure a link: `test_real_phase32\Verify_Phase32_Real.ps1 -TnsAlias <alias> -Quick` prints each tab's reading time before (no pool), first and warm. The full launcher (`-Interactive`) times every endpoint twice through the API and opens the portal on GraphDB; it stops the services on 8000 and 5173.
+
+## Phase 31 ACBS EOD
+
+- Migration `0013` adds `acbs_databases`. Restart the API (it upgrades the schema) and reload the portal.
+- In each ACBS PDB only, run `scripts/oracle/05_grant_acbs_gsystem.sql` as SYSDBA: READ for GSYSTEM on `BSDTADLS.J_SYSPF`, `J_SYRB`, `J_SYRL`, `J_SYRS`, `J_CTDE`. `06_revoke_acbs_gsystem.sql` removes them.
+- The ACBS EOD tab shows after SessionDB on a database with the BSDTADLS schema, or go to `#/acbs/databases/{id}`. The license must include ACBS Sentinel; with an Oracle-only key the tab stays off.
+- The check (schema, version in `J_SYSPF`, readable tables) is stored and read again after `acbs_detect_hours` (24). Choose Check again on the Overview after running the grants.
+- "Grant needed" on the Overview: the schema is there but GSYSTEM cannot read `J_SYSPF`. Run the grant script, then Check again.
+- Error log: an administrator adds the share folder to `acbs_error_log_roots` (Admin, ACBS EOD section; separate several with `;`), then saves the `X_ERR.LOG` path on the database's Overview and chooses Test read. The Windows account running the API needs read access to the share.
+- Everything is read as GSYSTEM on a read-only session. ACBSUSER and `LX_DTA` are not used.
+- Live check: `test_real_phase31\Verify_Phase31_Real.ps1 -TnsAlias MY19C -Batch ACBSSTDEOD -Interactive` (PostgreSQL, sign-in, API checks, then the portal on the ACBS EOD tab; it stops the services on 8000 and 5173). `-Quick` runs the readings only.
+
 ## Phase 28 SessionDB
 
 - No migration or setting. One new grant for the plan: run `scripts/oracle/02_grant_readonly_monitoring.sql` as SYSDBA in each monitored database, or `GRANT SELECT ON SYS.V_$SQL_PLAN TO GSYSTEM;`. Restart the API and reload the portal.

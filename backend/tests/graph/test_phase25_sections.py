@@ -250,7 +250,7 @@ def test_a_picture_uses_one_oracle_session(settings, sessions, make_target, monk
 
         yield reader
 
-    monkeypatch.setattr(graph_api, "shared_reader", shared)
+    monkeypatch.setattr(graph_api, "pooled_reader", shared)
     live = settings.model_copy(update={"synthetic_mode": False})
     client = _client(live, sessions)
     try:

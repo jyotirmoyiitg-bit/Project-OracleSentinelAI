@@ -14,6 +14,11 @@ export function statusTone(status: string | null): 'good' | 'bad' | 'warn' | 'ne
   return 'neutral'
 }
 
+/** Completed steps are shaded light green, failed ones light red, steps without an end amber. */
+const ROW_CLASS: Record<ReturnType<typeof statusTone>, string | undefined> = {
+  good: 'acbs-row-good', bad: 'acbs-row-bad', warn: 'acbs-row-warn', neutral: undefined,
+}
+
 /** A DURATION or ELAPSED text, HH:MM:SS, as seconds. */
 export function durationSeconds(text: string | null): number | null {
   const match = /^(\d+):(\d{2}):(\d{2})/.exec((text ?? '').trim())
@@ -227,7 +232,7 @@ export function EodRunGrid({ databaseId, data, emptyText, errorLogSet, onOpenOve
           </thead>
           <tbody>
             {shown.map(({ step, index, seconds: stepSeconds }) => (
-              <tr key={`${step.seq}:${step.step}:${index}`} className={statusTone(step.runstat) === 'bad' ? 'acbs-row-bad' : undefined}>
+              <tr key={`${step.seq}:${step.step}:${index}`} className={ROW_CLASS[statusTone(step.runstat)]}>
                 <td className="acbs-code">{step.seq}</td>
                 <td className="acbs-code">{step.step}</td>
                 <td className="section-number">{step.sequence_number ?? '—'}</td>

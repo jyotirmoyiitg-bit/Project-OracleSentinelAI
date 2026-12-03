@@ -1,6 +1,6 @@
 import type { WaitPoint } from './WaitStats'
 
-export const CHART_COLORS = ['#4c6ef5', '#f59f00', '#2f9e44', '#e8590c', '#ae3ec9', '#0c8599', '#e03131', '#f08c00', '#1c7ed6', '#82c91e']
+export const CHART_COLORS = ['var(--c-series-1, #4c6ef5)', 'var(--c-series-2, #f59f00)', 'var(--c-series-3, #2f9e44)', 'var(--c-series-4, #e8590c)', 'var(--c-series-5, #ae3ec9)', 'var(--c-series-6, #0c8599)', 'var(--c-series-7, #e03131)', 'var(--c-series-8, #f08c00)', 'var(--c-series-9, #1c7ed6)', 'var(--c-series-10, #82c91e)']
 
 export function SeriesChart({
   title,
@@ -49,7 +49,7 @@ function ChartSeries({ points, names, stacked }: { points: WaitPoint[]; names: s
     <>
       {[0, 1, 2, 3].map((mark) => {
         const y = 16 + (height / 3) * mark
-        return <line key={mark} x1="20" y1={y} x2="620" y2={y} stroke="#e6ebf2" />
+        return <line key={mark} x1="20" y1={y} x2="620" y2={y} stroke="var(--c-chart-grid, #e6ebf2)" />
       })}
       {names.map((name, index) => {
         const color = CHART_COLORS[index % CHART_COLORS.length]

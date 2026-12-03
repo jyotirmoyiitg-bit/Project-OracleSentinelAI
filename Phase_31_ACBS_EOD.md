@@ -97,15 +97,31 @@ It grants `READ` (not `SELECT`, so rows cannot be locked) on five tables and not
 | License | `acbs_licensed()` in `licensing.py` |
 | Portal | `frontend/src/acbs/`: `AcbsPage.tsx`, `AcbsOverview.tsx`, `AcbsOptions.tsx`, `EodRunGrid.tsx`, `StepLogDialog.tsx`, `useAcbsTab.ts`, `acbsLicense.ts`, `useReading.ts`, `types.ts`, `acbs.css`; the tab in `components/DatabaseTabs.tsx`; the route in `App.tsx`; calls in `api.ts` |
 | Oracle | `scripts/oracle/05_grant_acbs_gsystem.sql`, `06_revoke_acbs_gsystem.sql` |
-| Live check | `test_real_phase31/Verify_Phase31_Real.ps1` |
+| Live check | `test_real_phase31/Verify_Phase31_Real.ps1`, `real_runtime.py`, `real_check.py`, `.env` (copied from Phase 28, not committed) |
 
 ## 8. Live check
 
+`test_real_phase31\Verify_Phase31_Real.ps1` works like the Phase 28 launcher. It starts Docker PostgreSQL, upgrades the schema to `0013`, signs in with the local bootstrap account, registers or reuses the TNS alias, and confirms the Oracle connection. It stops whatever listens on port 8000 and on the portal port first. Then, through the running API and as GSYSTEM, it runs:
+
+1. Check again: the database must host ACBS, and all five tables must be readable.
+2. Query01, then Query02 and Query03 for one batch (`-Batch`, or the first name holding EOD).
+3. A CSV download of that run, which must match its steps.
+4. Current EOD.
+5. A temporary operator must read the tab without the error log path, and must be refused saving one. The operator is then removed.
+
+The portal is launched last. `-Interactive` opens it on the ACBS EOD tab of that database and keeps it running until Enter is pressed.
+
 ```powershell
-.\test_real_phase31\Verify_Phase31_Real.ps1 -TnsAlias MY19C -Expect acbs
+.\test_real_phase31\Verify_Phase31_Real.ps1 -TnsAlias MY19C -Batch ACBSSTDEOD -Interactive
 ```
 
-It uses the root `.env` like Oracle Sentinel, starts nothing, and runs the check, Query01, Query02, Query03 and Current EOD for the first batch holding EOD (or `-Batch`). Only states, the version, counts and step statuses are printed. Nothing in Oracle is changed.
+`-Quick` runs only the readings in process. It needs no Docker, sign-in or portal, and stops nothing:
+
+```powershell
+.\test_real_phase31\Verify_Phase31_Real.ps1 -TnsAlias MY19C -Batch ACBSSTDEOD -Quick
+```
+
+Only states, the version, counts and step statuses are printed. Nothing in Oracle is changed.
 
 ## 9. Not included
 
@@ -122,4 +138,4 @@ It uses the root `.env` like Oracle Sentinel, starts nothing, and runs the check
 | Frontend | 101 passed, including `frontend/src/Phase31.test.tsx` (7 tests); TypeScript clean |
 | Ruff, mypy | Clean on every new and changed backend file |
 | Browser (synthetic, spare ports) | ACBS-PRD (ACBS V8.00.00): tab after SessionDB, Overview, batch list, run dates, EOD run grid, PDF download. ACBS-UAT (schema, no grant): Overview only, with the grant to run. WAREHOUSE-DEV: no tab |
-| Live Oracle | Not run: MY19C did not answer from this machine (connection timed out) |
+| Live Oracle | Passed on MY19C (2026-11-26, run by the user): status `acbs`, ACBS V8.00.00, all five tables readable; Query01 158 batch names; Query02 42 run dates for the first batch holding EOD (latest 20081204); Query03 103 steps, all COMPLETED NORMALLY; Current EOD run date 20261126 from the database clock, no steps yet for that batch. `-Quick -Batch ACBSSTDEOD`: 89 run dates, latest 20261124, 28 steps (27 COMPLETED NORMALLY, 1 ABNORMAL COMPLETION). The full launcher (`-Interactive`) parses and passes `-CheckPrerequisites`; it was not run here because it stops the services on ports 8000 and 5173 |

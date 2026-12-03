@@ -4,7 +4,6 @@ The monitoring account and its password are Oracle Sentinel's own (ORACLE_USERNA
 account is used. Every session runs SET TRANSACTION READ ONLY before it reads anything.
 """
 
-import asyncio
 import logging
 from collections.abc import Mapping, Sequence
 from typing import Any, Protocol
@@ -22,6 +21,7 @@ Row = tuple[Any, ...]
 Results = list[list[Row] | None]
 MODULE = "Oracle Sentinel"
 ACTION = "ACBS EOD reading"
+ROWS_PER_TRIP = 1000
 GRANT_HINT = "Run scripts/oracle/05_grant_acbs_gsystem.sql as SYSDBA in this PDB, then choose Check again."
 
 
@@ -59,11 +59,12 @@ class OracleReader:
 
     def read(self, alias: str, statements: Sequence[tuple[Statement, Mapping[str, object]]]) -> Results:
         _check(statements)
-        from sentinel.adapters.oracle.connection import OracleConnectionManager
+        from sentinel.adapters.oracle.pool import pooled_connection
 
-        manager = OracleConnectionManager(self.settings)
+        # Phase 32: a pooled connection, handed back rolled back and with its tags cleared.
+        session = pooled_connection(self.settings, alias)
         try:
-            connection = asyncio.run(manager.connect(alias))
+            connection = session.__enter__()
         except oracledb.Error as exc:
             logger.warning("ACBS reading could not connect to %s", alias)
             raise ReadingError(oracle_message(exc), oracle_code(exc)) from None
@@ -83,13 +84,16 @@ class OracleReader:
             return results
         finally:
             try:
-                connection.close()
+                session.__exit__(None, None, None)
             except oracledb.Error:
-                logger.debug("Closing the ACBS reading session failed", exc_info=True)
+                logger.debug("Handing back the ACBS reading session failed", exc_info=True)
 
     @staticmethod
     def _run(connection: oracledb.Connection, statement: Statement, binds: Mapping[str, object]) -> list[Row] | None:
         with connection.cursor() as cursor:
+            # Phase 32: most runs come back with the execute itself (Query03 can return up to 5,000 steps).
+            cursor.prefetchrows = ROWS_PER_TRIP
+            cursor.arraysize = ROWS_PER_TRIP
             try:
                 if statement.char_binds:
                     cursor.setinputsizes(**{name: oracledb.DB_TYPE_CHAR for name in statement.char_binds})

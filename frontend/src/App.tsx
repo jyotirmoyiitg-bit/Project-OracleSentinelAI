@@ -9,6 +9,7 @@ import {
   ChevronDown,
   CircleAlert,
   Clock3,
+  Palette,
   Database,
   FileText,
   HardDrive,
@@ -31,6 +32,8 @@ import {
   Bot,
 } from 'lucide-react'
 import { ApiError, checkFleetStatus, deleteDatabase, getFleet, getFleetSummary, getLicense, getMetricHistory, getSession, getTarget, installLicense, logout, type AuthSession } from './api'
+import { forgetReadings } from './readingCache'
+import { applyLook, effectiveLook, LOOKS, isLook, lookLabel, rememberDefault, rememberedDefault, setStoredLook, storedLook, type Look } from './look'
 import { LicenseBanner, LicensePanel, LicenseProvider, productLicensed, useFeature, type LicenseInfo } from './license'
 import { formatBytes, formatDate, formatMetric, relativeTime } from './format'
 import { HealthBadge } from './components/HealthBadge'
@@ -260,6 +263,9 @@ function AppHeader({
   role,
   onSignOut,
   onChangePassword,
+  lookChoice,
+  portalLook,
+  onLookChange,
 }: {
   currentPage: Route['page']
   onHome: () => void
@@ -285,6 +291,9 @@ function AppHeader({
   role?: string
   onSignOut?: () => void
   onChangePassword?: () => void
+  lookChoice: Look | null
+  portalLook: Look
+  onLookChange: (look: Look | null) => void
 }) {
   const incidents = useFeature('incidents')
   const copilot = useFeature('copilot')
@@ -322,6 +331,14 @@ function AppHeader({
             <option value={15}>Every 15 sec</option>
             <option value={30}>Every 30 sec</option>
             <option value={60}>Every minute</option>
+          </select>
+          <ChevronDown size={13} aria-hidden="true" />
+        </label>
+        <label className="refresh-select look-select" title="Portal look for this browser">
+          <Palette size={15} aria-hidden="true" />
+          <select value={lookChoice ?? 'default'} onChange={(event) => onLookChange(isLook(event.target.value) ? event.target.value : null)} aria-label="Portal look">
+            <option value="default">Default ({lookLabel(portalLook)})</option>
+            {LOOKS.map((look) => <option key={look.id} value={look.id}>{look.label}</option>)}
           </select>
           <ChevronDown size={13} aria-hidden="true" />
         </label>
@@ -456,6 +473,7 @@ function FleetPage({
     setError('')
     try {
       await deleteDatabase(target.id)
+      forgetReadings(target.id)
       onChanged()
       await refresh(false)
     } catch (reason) {
@@ -962,6 +980,21 @@ export default function App() {
   const [license, setLicense] = useState<LicenseInfo | null>(null)
   const [licenseError, setLicenseError] = useState('')
   const signedIn = session !== null && (!session.required || session.authenticated)
+  // Phase 33: the administrator's default look, and this browser's own choice (null = follow the default).
+  const [portalLook, setPortalLook] = useState<Look>(() => rememberedDefault())
+  const [lookChoice, setLookChoice] = useState<Look | null>(() => storedLook())
+  useEffect(() => {
+    if (!session?.look) return
+    setPortalLook(session.look)
+  }, [session?.look])
+  useEffect(() => {
+    rememberDefault(portalLook)
+    applyLook(effectiveLook(lookChoice, portalLook))
+  }, [portalLook, lookChoice])
+  const changeLook = useCallback((look: Look | null) => {
+    setStoredLook(look)
+    setLookChoice(look)
+  }, [])
   useEffect(() => {
     if (!signedIn) return
     const controller = new AbortController()
@@ -1035,6 +1068,8 @@ export default function App() {
     return next
   }
   const signOut = () => {
+    // Phase 32: kept readings never outlive the sign-in.
+    forgetReadings()
     void logout().finally(() => { setLicense(null); setSession({ ...session, authenticated: false, principal: '', role: '', method: '' }) })
   }
   if (!license && !licenseError) {
@@ -1084,6 +1119,9 @@ export default function App() {
         role={session.required ? session.role : undefined}
         onSignOut={signOut}
         onChangePassword={session.required && session.method === 'local' ? () => setPasswordOpen(true) : undefined}
+        lookChoice={lookChoice}
+        portalLook={portalLook}
+        onLookChange={changeLook}
       />
       {passwordOpen && <PasswordDialog onClose={() => setPasswordOpen(false)} />}
       <LicenseBanner license={license} onOpen={navigateToLicense} />
@@ -1149,7 +1187,7 @@ export default function App() {
       ) : route.page === 'operations' ? (
         <OperationsPage role={session.role} principal={session.principal} onRefreshStatus={registerRefresh} />
       ) : route.page === 'admin' ? (
-        <AdminPage onOpenRegistry={navigateToRegistration} onRefreshStatus={registerRefresh} currentUser={session.principal} />
+        <AdminPage onOpenRegistry={navigateToRegistration} onRefreshStatus={registerRefresh} currentUser={session.principal} portalLook={portalLook} onPortalLookSaved={setPortalLook} />
       ) : route.page === 'audit' ? (
         <AuditPage onRefreshStatus={registerRefresh} />
       ) : route.page === 'agents' ? (

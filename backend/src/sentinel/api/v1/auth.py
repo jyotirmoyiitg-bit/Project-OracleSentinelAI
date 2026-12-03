@@ -90,6 +90,8 @@ def _session_payload(settings: Settings, identity: SessionIdentity | None) -> di
         "required": True,
         "oidc_enabled": enabled(settings),
         "directory_enabled": bool(settings.auth_ad_url.strip()),
+        # Phase 33: the portal default look, also before sign-in. A look name is not sensitive.
+        "look": settings.portal_look,
     }
     if identity is None:
         return {**common, "authenticated": False, "principal": "", "role": "", "method": ""}
@@ -113,6 +115,7 @@ def current_session(request: Request) -> dict[str, object]:
         return {
             "required": False, "authenticated": True, "principal": "", "role": "operator", "method": "",
             "oidc_enabled": enabled(settings), "directory_enabled": bool(settings.auth_ad_url.strip()),
+            "look": settings.portal_look,
         }
     return _session_payload(settings, _identity(request, settings))
 

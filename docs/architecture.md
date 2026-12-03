@@ -68,7 +68,49 @@ An agent run is controlled by the server, not by the model. The Collector reads 
 
 ## Database sections
 
-A database workspace has seven read-only views besides the Overview: GraphDB, WaitDB, SessionDB, MemoryDB, StorageDB, ParameterDB, and AlertDB. Each is a route with the database id and a tab in the workspace. Each request opens one Oracle session in the API process and runs fixed readings from the catalog. MemoryDB shows the SGA by pool, the shared pool, the buffer cache, and the PGA. StorageDB shows every tablespace with used and free space, online redo, the recovery area, and the archive destinations. ParameterDB lists the initialization parameters in effect. AlertDB shows the 300 most recent alert log lines. SessionDB lists the user sessions from `V$SESSION`, grouped by program, without the session that reads them; the user, operating system user, and terminal of a session are shown to an administrator only. For an administrator, a chosen session shows its current or last statement from `V$SQL` and the plan Oracle cached for it from `V$SQL_PLAN`; nothing is explained again. These two are the only readings with bind variables: the SID and serial number from the list, then the SQL_ID and child number Oracle returned. Only whole numbers and SQL_IDs in Oracle's own form are bound, each checked first, and text from a person or the model is never bound. A parameter value that holds a path or an address, and a file path in an alert line, are shown to an administrator only. None of these pages changes Oracle, and none uses a model.
+A database workspace has seven read-only views besides the Overview: GraphDB, WaitDB, SessionDB, MemoryDB, StorageDB, ParameterDB, and AlertDB. Each is a route with the database id and a tab in the workspace. Each request runs fixed readings from the catalog on pooled Oracle connections in the API process (see Faster tabs on remote links). MemoryDB shows the SGA by pool, the shared pool, the buffer cache, and the PGA. StorageDB shows every tablespace with used and free space, online redo, the recovery area, and the archive destinations. ParameterDB lists the initialization parameters in effect. AlertDB shows the 300 most recent alert log lines. SessionDB lists the user sessions from `V$SESSION`, grouped by program, without the session that reads them; the user, operating system user, and terminal of a session are shown to an administrator only. For an administrator, a chosen session shows its current or last statement from `V$SQL` and the plan Oracle cached for it from `V$SQL_PLAN`; nothing is explained again. These two are the only readings with bind variables: the SID and serial number from the list, then the SQL_ID and child number Oracle returned. Only whole numbers and SQL_IDs in Oracle's own form are bound, each checked first, and text from a person or the model is never bound. A parameter value that holds a path or an address, and a file path in an alert line, are shown to an administrator only. None of these pages changes Oracle, and none uses a model.
+
+## ACBS EOD
+
+A database that hosts ACBS has an eighth view, ACBS EOD (Phase 31). The view lives in its own module (`sentinel.acbs`, `frontend/src/acbs`) and reads everything as the monitoring account, GSYSTEM; no second Oracle account is used. A database hosts ACBS when it has the BSDTADLS schema, with the ACBS version in `BSDTADLS.J_SYSPF`. That check runs on a read-only session and is stored in `acbs_databases`, so opening a database does not read Oracle again until the check is `acbs_detect_hours` old. The four readings are Query01 to Query03 from ACBS Sentinel: batch names from `J_SYRB`, the run dates of one batch, and the steps of one run from `J_SYRL`, `J_SYRS` and `J_CTDE`. A batch name is checked as printable text and bound, never joined into SQL, and a run date is checked as `YYYYMMDD`. The LANSA error log is read over a Windows share, only under the folders in `acbs_error_log_roots`. The router needs the ACBS Sentinel product in the license key as well as Oracle Sentinel, so an Oracle-only key keeps the view off. The standalone ACBS Sentinel in `ACBSEOD/` is a separate tool and shares no code with this module.
+
+## Faster tabs on remote links
+
+The database views are built for slow links (Phase 32). In the portal, each view keeps its last reading in page memory (`frontend/src/readingCache.ts`, at most 40, cleared on sign-out and never written to browser storage). A view opened again draws at once from it, and reads Oracle again only when the reading is older than 30 seconds or the user or the refresh timer asks. In the API, the interactive readings (the database views, the selected statement, and ACBS EOD) take connections from a small python-oracledb pool per database (`adapters/oracle/pool.py`: at most `oracle_pool_max`, 4 by default, closed after `oracle_pool_idle_seconds` idle, checked before use when idle over a minute). A connection is rolled back before it goes back to the pool. A view's readings run at the same time, each on its own pooled connection, and bring back up to 500 rows with the execute itself. The scheduler, collector, agents, copilot tools, registration test and privileged work keep their own logons. `oracle_pool_enabled=false` restores one logon per request.
+
+## Copilot without Ollama
+
+With `LOCAL_LLM=code` (Phase 35), the copilot builds every answer in code (`ai/composer.py`) after the usual routing and evidence collection.
+
+- **Database readings:** the reading's own summary, the lines that carry a warning sign (most severe first), and next steps naming the tab to open.
+- **Concepts:** a built-in note (`ai/oracle_notes.yaml`) plus the manual sentences that best match the question.
+- **Policy:** only policy passages.
+- **SQL:** a read-only draft from `ai/sql_templates.py`, which is shown and never run.
+- **Changes:** an explanation of proposals.
+- **Routing:** the fixed patterns.
+
+An optional CPU model, llama.cpp's `llama-server.exe` on 127.0.0.1 (`ai/cpu_runtime.py`, provider `ai/providers/cpu.py`, which reports itself as local), may replace the code answer when it replies within `code_llm_answer_seconds`. It starts only from files verified against `manifest.json` (`ai/cpu_files.py`) and never when `code_llm_runtime=none`. The files are prepared on a computer with internet (`llm_local/Prepare-CpuModel.ps1`) and imported in Admin. Embeddings use the CPU nomic model, or word hashing.
+
+## Application database location
+
+PostgreSQL can run in Docker (`docker-compose.yml`, the default) or be installed locally (Phase 34). `APP_DB_LOC_POSTGRES` says which. The connection can be given in parts:
+
+- `APP_DB_HOST`, `APP_DB_PORT`, `APP_DB_NAME`, `APP_DB_USER`;
+- `APP_DB_PASSWORD`, encrypted with `SECRET_KEY`.
+
+When `APP_DB_HOST` is set, the parts replace `DATABASE_URL`. These keys live only in `.env`, never in `app_config`, because that table is inside the database they describe.
+
+- **Setup:** `postgres_local/Setup-LocalPostgres.ps1` creates the role, the database, the extension and every table (the app's own migrations), and writes the keys.
+- **Admin:** shows the location, version, pgvector and search mode. It tests new credentials and saves them to `.env`, and they are used after a restart.
+- **Without pgvector** (or with `APP_DB_VECTORS=off`), migrations `0005` and `0012` keep `document_chunks.embedding` as JSON, passages are stored without embeddings, and knowledge search uses PostgreSQL full text and ORA codes (`knowledge/vectors.py`).
+
+## Portal looks
+
+The portal has two looks (Phase 33): Sentinel light and Operator console (dark, monospace). Every colour in `styles.css` and `acbs/acbs.css` is written `var(--c-<token>, <colour>)`. Sentinel light defines no `--c-*` token, so the fallbacks keep its colours. The console defines every token in `frontend/src/looks.css` under `:root[data-look="operator_console"]`. The look is switched by setting `data-look` on `<html>`; charts take their colours from the same tokens.
+
+- **Choosing the token:** `frontend/scripts/tokenize_colours.py` chooses each token from the colour's family and lightness. It can be rerun, and `--check` reports any colour left without a token.
+- **license.css:** it is shared byte for byte with ACBS Sentinel, so it keeps its colours and `looks.css` gives its rules console colours.
+- **Who chooses:** the portal default is the `portal_look` setting (Admin, Portal look; stored in `app_config`, audited, and sent with `/api/v1/auth/session`). Each user can override it from the top bar; that choice is kept only in that browser.
 
 ## Graph history
 

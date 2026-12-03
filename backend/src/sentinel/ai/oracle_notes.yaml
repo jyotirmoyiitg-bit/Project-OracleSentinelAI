@@ -1,0 +1,263 @@
+# Phase 35: short, general Oracle Database 19c notes for code answers (LOCAL_LLM=code).
+# They are general guidance, never company policy and never a fact about a particular database. Each answer that
+# uses one says so and cites the manual named here. Keep each note to two or three plain sentences.
+# terms: lower-case words or phrases that select the note (the longest matching term wins).
+
+- key: sga
+  terms: [sga, system global area]
+  text: >-
+    The System Global Area (SGA) is shared memory allocated when the instance starts. It holds the buffer cache,
+    the shared pool, the redo log buffer, the large pool and other pools used by every session.
+  manual: Oracle Database Concepts, Memory Architecture
+- key: pga
+  terms: [pga, program global area, pga_aggregate_target, pga_aggregate_limit]
+  text: >-
+    The Program Global Area (PGA) is private memory for each server process, used for sorts, hash joins and
+    session state. PGA_AGGREGATE_TARGET sets the target for all of them together, and PGA_AGGREGATE_LIMIT is a
+    hard limit; sessions over the limit can be terminated.
+  manual: Oracle Database Concepts, Memory Architecture
+- key: buffer_cache
+  terms: [buffer cache, db_cache_size, buffer cache hit]
+  text: >-
+    The database buffer cache keeps copies of data blocks read from the data files so that later reads come from
+    memory. A low hit ratio on its own is not a problem; look at physical reads and the waits they cause.
+  manual: Oracle Database Concepts, Database Buffer Cache
+- key: shared_pool
+  terms: [shared pool, library cache, hard parse, ora-04031]
+  text: >-
+    The shared pool holds parsed SQL and PL/SQL (the library cache) and the data dictionary cache. Many hard
+    parses or ORA-04031 (unable to allocate shared memory) usually point to SQL that is not shared, for example
+    statements built with literals instead of bind variables.
+  manual: Oracle Database Concepts, Shared Pool
+- key: redo
+  terms: [redo, online redo, redo log, log switch, redo log group]
+  text: >-
+    Online redo log files record every change so that the database can recover. Log writer (LGWR) writes them in
+    groups; frequent log switches (many per hour) suggest the redo logs are small for the workload.
+  manual: Oracle Database Administrator's Guide, Managing the Redo Log
+- key: archivelog
+  terms: [archivelog, archive log, archived log, noarchivelog, log mode]
+  text: >-
+    In ARCHIVELOG mode, filled online redo logs are copied to archived logs, which allows point-in-time recovery
+    and online backups. In NOARCHIVELOG mode only a consistent whole-database backup can be restored.
+  manual: Oracle Database Administrator's Guide, Managing Archived Redo Log Files
+- key: fra
+  terms: [fra, fast recovery area, flash recovery area, db_recovery_file_dest, ora-19809, ora-19815]
+  text: >-
+    The fast recovery area holds archived logs, backups, flashback logs and control file copies, limited by
+    DB_RECOVERY_FILE_DEST_SIZE. When it fills, archiving stops and the database can hang (ORA-19809, ORA-00257);
+    space is freed by backing up and deleting archived logs or obsolete backups with RMAN.
+  manual: Oracle Database Backup and Recovery User's Guide, Configuring the Fast Recovery Area
+- key: ora_00257
+  terms: [ora-00257, archiver error, archiver stuck]
+  text: >-
+    ORA-00257 means the archiver cannot archive a redo log, usually because the archive destination or the fast
+    recovery area is full. Sessions that generate redo wait until space is freed.
+  manual: Oracle Database Error Messages, ORA-00257
+- key: undo
+  terms: [undo, undo tablespace, undo_retention, rollback segment]
+  text: >-
+    Undo records the old values of changed data, for rollback and for read consistency of other queries.
+    UNDO_RETENTION asks Oracle to keep committed undo for that many seconds when the undo tablespace has room.
+  manual: Oracle Database Administrator's Guide, Managing Undo
+- key: ora_01555
+  terms: [ora-01555, snapshot too old]
+  text: >-
+    ORA-01555 (snapshot too old) means a long query needed undo that had already been overwritten. A larger undo
+    tablespace, a longer UNDO_RETENTION, or shorter queries avoid it.
+  manual: Oracle Database Error Messages, ORA-01555
+- key: tablespace
+  terms: [tablespace, tablespaces]
+  text: >-
+    A tablespace is a logical storage container made of one or more data files. Its free space matters together
+    with autoextend: a file with AUTOEXTEND ON can grow up to its MAXBYTES, so percent used of the current size
+    can look high while real headroom remains.
+  manual: Oracle Database Concepts, Tablespaces
+- key: autoextend
+  terms: [autoextend, maxbytes, maxsize]
+  text: >-
+    A data file with AUTOEXTEND ON grows in steps of NEXT up to MAXSIZE (MAXBYTES in DBA_DATA_FILES). Space used
+    against the maximum, not against the current size, shows how close the file is to its limit.
+  manual: Oracle Database Administrator's Guide, Enabling and Disabling Automatic Extension for a Data File
+- key: ora_01653
+  terms: [ora-01653, ora-01654, ora-01652, unable to extend]
+  text: >-
+    ORA-01653 and ORA-01654 mean a table or index could not get another extent in its tablespace, and ORA-01652
+    means a temporary segment could not grow. The tablespace needs free space, a larger or autoextending data
+    file, or another data file.
+  manual: Oracle Database Error Messages, ORA-01652 to ORA-01654
+- key: temp
+  terms: [temp, temporary tablespace, tempfile]
+  text: >-
+    The temporary tablespace holds sort and hash work that does not fit in the PGA. It is shared by sessions and
+    its space is reused; a full TEMP usually means one large sort or join, not a leak.
+  manual: Oracle Database Concepts, Temporary Tablespaces
+- key: datafile
+  terms: [datafile, data file, data files]
+  text: >-
+    Data files are the operating system files that store a tablespace's data. Each belongs to one tablespace; the
+    control file records their names and checkpoints.
+  manual: Oracle Database Concepts, Data Files
+- key: control_file
+  terms: [control file, control files, controlfile]
+  text: >-
+    The control file records the database structure: data files, redo logs, checkpoints and the RMAN repository.
+    Oracle keeps several identical copies (multiplexing) so that one lost copy can be replaced.
+  manual: Oracle Database Administrator's Guide, Managing Control Files
+- key: pdb
+  terms: [pdb, pluggable database, cdb, container database, multitenant]
+  text: >-
+    A container database (CDB) holds one or more pluggable databases (PDBs). Each PDB has its own data files and
+    users; memory, background processes and the redo logs belong to the CDB.
+  manual: Oracle Multitenant Administrator's Guide, Overview
+- key: listener
+  terms: [listener, tns, tnsnames, ora-12541, ora-12514, ora-12154]
+  text: >-
+    The listener accepts connection requests and hands them to the database service. ORA-12541 means no listener
+    answered at that address, ORA-12514 that the listener does not know the requested service, and ORA-12154
+    that the client could not resolve the connect identifier (for example a TNS alias).
+  manual: Oracle Database Net Services Administrator's Guide
+- key: session
+  terms: [session, sessions, v$session, active session, inactive session]
+  text: >-
+    A session is one logged-in connection. ACTIVE means it is running a call now; INACTIVE means it is idle
+    between calls. Many active sessions waiting on the same event usually show the bottleneck.
+  manual: Oracle Database Reference, V$SESSION
+- key: wait_event
+  terms: [wait event, wait events, waits, db file sequential read, db file scattered read, log file sync]
+  text: >-
+    A wait event says what a session is waiting for. db file sequential read is usually an index read, db file
+    scattered read a full scan, and log file sync a commit waiting for the redo to be written.
+  manual: Oracle Database Reference, Descriptions of Wait Events
+- key: blocking
+  terms: [blocking, blocker, lock, locks, enqueue, tx lock, row lock contention]
+  text: >-
+    A blocking session holds a lock another session needs, typically an uncommitted row change (enq: TX - row
+    lock contention). The waiting session resumes when the blocker commits or rolls back.
+  manual: Oracle Database Concepts, Data Concurrency and Consistency
+- key: deadlock
+  terms: [deadlock, ora-00060]
+  text: >-
+    ORA-00060 means two sessions each waited for a row the other held. Oracle rolls back one statement and writes
+    a trace file; the usual cause is application code that locks rows in different orders.
+  manual: Oracle Database Error Messages, ORA-00060
+- key: ora_00600
+  terms: [ora-00600, ora-07445, internal error]
+  text: >-
+    ORA-00600 and ORA-07445 are internal errors. They are recorded in the alert log with a trace file and an
+    incident; the arguments in brackets identify the problem for Oracle Support.
+  manual: Oracle Database Error Messages, ORA-00600
+- key: alert_log
+  terms: [alert log, alert.log, adr, diagnostic]
+  text: >-
+    The alert log is the chronological log of instance events: startups, errors, log switches, structural
+    changes. It lives in the Automatic Diagnostic Repository and can be read with V$DIAG_ALERT_EXT.
+  manual: Oracle Database Administrator's Guide, Monitoring Errors and Alerts
+- key: rman
+  terms: [rman, backup, backups, incremental backup, recovery manager]
+  text: >-
+    RMAN (Recovery Manager) backs up and restores data files, control files and archived logs. Level 0 is a full
+    base backup; level 1 copies only blocks changed since then.
+  manual: Oracle Database Backup and Recovery User's Guide
+- key: data_guard
+  terms: [data guard, standby, dataguard, apply lag, transport lag]
+  text: >-
+    Data Guard keeps one or more standby databases up to date from the primary's redo. Transport lag is redo not
+    yet received by the standby; apply lag is redo received but not yet applied.
+  manual: Oracle Data Guard Concepts and Administration
+- key: flashback
+  terms: [flashback, flashback database, flashback query]
+  text: >-
+    Flashback Query reads data as it was at an earlier time using undo. Flashback Database rewinds the whole
+    database using flashback logs kept in the fast recovery area.
+  manual: Oracle Database Development Guide, Using Oracle Flashback Technology
+- key: statistics
+  terms: [statistics, optimizer statistics, stale statistics, dbms_stats, gather stats]
+  text: >-
+    Optimizer statistics describe tables and indexes so that the optimizer can choose a plan. Stale or missing
+    statistics are a common cause of a sudden plan change; DBMS_STATS gathers them.
+  manual: Oracle Database SQL Tuning Guide, Optimizer Statistics
+- key: execution_plan
+  terms: [execution plan, explain plan, plan, sql plan, full table scan]
+  text: >-
+    An execution plan is the sequence of steps the optimizer chose for a statement. V$SQL_PLAN shows the plan of a
+    statement in the shared pool, which is the plan actually used.
+  manual: Oracle Database SQL Tuning Guide, Explaining and Displaying Execution Plans
+- key: bind_variable
+  terms: [bind variable, bind variables, literals, cursor_sharing]
+  text: >-
+    Bind variables let the same SQL text run with different values, so it is parsed once and shared. SQL built
+    with literal values is parsed again for each value and fills the shared pool.
+  manual: Oracle Database SQL Tuning Guide, Cursor Sharing
+- key: index
+  terms: [index, indexes, b-tree, unusable index]
+  text: >-
+    A B-tree index speeds up access to a few rows by key. An UNUSABLE index is ignored by the optimizer and must be
+    rebuilt; DML on its table may fail if SKIP_UNUSABLE_INDEXES is false.
+  manual: Oracle Database Concepts, Indexes
+- key: invalid_objects
+  terms: [invalid object, invalid objects, recompile, utlrp]
+  text: >-
+    An object becomes INVALID when something it depends on changes. Oracle recompiles it on next use; utlrp.sql
+    recompiles all invalid objects at once after an upgrade or patch.
+  manual: Oracle Database Administrator's Guide, Managing Object Dependencies
+- key: scheduler_job
+  terms: [dbms_scheduler, scheduler job, job, jobs, failed job]
+  text: >-
+    DBMS_SCHEDULER runs jobs on a schedule. DBA_SCHEDULER_JOB_RUN_DETAILS records each run with its status and
+    error, which shows why a job failed.
+  manual: Oracle Database Administrator's Guide, Oracle Scheduler Concepts
+- key: user_account
+  terms: [locked account, expired account, account locked, ora-28000, ora-28001, password expired]
+  text: >-
+    ORA-28000 means the account is locked, often after too many failed logins (FAILED_LOGIN_ATTEMPTS in the
+    profile). ORA-28001 means the password has expired (PASSWORD_LIFE_TIME).
+  manual: Oracle Database Security Guide, Managing User Accounts
+- key: processes_limit
+  terms: [processes, ora-00020, maximum number of processes, sessions limit, ora-00018]
+  text: >-
+    ORA-00020 means the PROCESSES limit was reached, and ORA-00018 the SESSIONS limit. New connections fail until
+    sessions end; a connection pool that is not closing connections is a common cause.
+  manual: Oracle Database Reference, PROCESSES
+- key: checkpoint
+  terms: [checkpoint, checkpoint not complete, dbwr, dbwn]
+  text: >-
+    A checkpoint writes changed buffers to the data files. "Checkpoint not complete" in the alert log means a redo
+    log was needed again before its checkpoint finished, which usually calls for more or larger redo log groups.
+  manual: Oracle Database Concepts, Checkpoints
+- key: memory_target
+  terms: [memory_target, sga_target, automatic memory management, amm, asmm]
+  text: >-
+    SGA_TARGET lets Oracle size the SGA pools automatically; MEMORY_TARGET manages SGA and PGA together. A value
+    of 0 means that kind of automatic sizing is off.
+  manual: Oracle Database Administrator's Guide, Managing Memory
+- key: hugepages
+  terms: [large pages, hugepages, use_large_pages]
+  text: >-
+    Large pages keep the SGA in memory with less operating system overhead. USE_LARGE_PAGES=ONLY refuses to start
+    the instance when not enough large pages are free.
+  manual: Oracle Database Administrator's Reference for Linux and UNIX
+- key: awr
+  terms: [awr, ash, addm, statspack]
+  text: >-
+    AWR, ASH and ADDM are part of the Oracle Diagnostics Pack, which needs its own licence. Oracle Sentinel does
+    not use them; it reads live V$ views and keeps its own short history instead.
+  manual: Oracle Database Licensing Information User Manual
+- key: sysaux
+  terms: [sysaux, system tablespace]
+  text: >-
+    SYSTEM holds the data dictionary, and SYSAUX holds auxiliary components such as the optimizer statistics
+    history. Neither should hold application data.
+  manual: Oracle Database Administrator's Guide, Managing the SYSAUX Tablespace
+- key: character_set
+  terms: [character set, nls, al32utf8, nls_characterset]
+  text: >-
+    The database character set (NLS_CHARACTERSET) decides how text is stored; AL32UTF8 stores Unicode. It is set
+    at creation and changing it later needs a migration.
+  manual: Oracle Database Globalization Support Guide
+- key: dataguard_switchover
+  terms: [switchover, failover]
+  text: >-
+    A switchover swaps the primary and standby roles with no data loss and is planned. A failover makes a standby
+    the primary when the primary is lost, and may lose data depending on the protection mode.
+  manual: Oracle Data Guard Concepts and Administration, Role Transitions

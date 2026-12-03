@@ -17,6 +17,9 @@ from sentinel.persistence.models import AppConfig
 
 EXCLUDED_KEYS = frozenset({
     "database_url",
+    # Phase 34: the application database's own connection cannot live inside that database.
+    "app_db_loc_postgres", "app_db_host", "app_db_port", "app_db_name", "app_db_user", "app_db_password",
+    "app_db_vectors",
     "redis_url",
     "secret_key",
 })
@@ -63,8 +66,12 @@ LOCKED_KEYS = frozenset({
 })
 CONFIG_SECTIONS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("Application", ("app_name", "app_version", "app_env", "debug", "cors_origins")),
+    ("Portal", ("portal_look",)),
     ("Database", ("database_pool_size", "database_max_overflow")),
-    ("Oracle", ("tns_admin", "oracle_username", "oracle_connection_timeout", "oracle_statement_timeout")),
+    ("Oracle", (
+        "tns_admin", "oracle_username", "oracle_connection_timeout", "oracle_statement_timeout",
+        "oracle_pool_enabled", "oracle_pool_max", "oracle_pool_idle_seconds",
+    )),
     ("Collection", (
         "scheduler_enabled", "scheduler_default_interval_seconds", "scheduler_workers",
         "scheduler_reconcile_seconds", "collector_lease_seconds", "observation_retention_days",
@@ -76,6 +83,11 @@ CONFIG_SECTIONS: tuple[tuple[str, tuple[str, ...]], ...] = (
     )),
     ("ACBS EOD", (
         "acbs_detect_hours", "acbs_error_log_roots", "acbs_error_log_read_mb", "acbs_error_log_date_order",
+    )),
+    ("Local CPU model", (
+        "local_llm", "code_llm_runtime", "code_llm_dir", "code_llm_model_file", "code_llm_embed_file", "code_llm_port",
+        "code_llm_threads", "code_llm_context", "code_llm_answer_seconds", "code_llm_agent_seconds",
+        "code_llm_autostart", "code_llm_supervisor",
     )),
     ("Language model", (
         "ai_enabled", "ai_provider", "ai_fallback_provider", "ai_local_url", "ai_model_name",

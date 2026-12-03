@@ -11,6 +11,7 @@ from sentinel.knowledge.acl import Caller, allows
 from sentinel.knowledge.embeddings import build_embedding_provider
 from sentinel.knowledge.text import tokenize
 from sentinel.knowledge.types import Citation, EmbeddingError, Passage
+from sentinel.knowledge.vectors import keyword_only
 from sentinel.persistence.models import Document, DocumentChunk
 
 CANDIDATE_POOL = 50
@@ -101,11 +102,13 @@ def search(
     if not cleaned:
         return []
     provider = build_embedding_provider(settings)
-    try:
-        query_vector = provider.embed_query_sync(cleaned)
-    except EmbeddingError:
-        # The embedding model is not answering. Keyword search still finds passages.
-        query_vector = []
+    query_vector: list[float] = []
+    if not keyword_only(session, settings.app_db_vectors):
+        try:
+            query_vector = provider.embed_query_sync(cleaned)
+        except EmbeddingError:
+            # The embedding model is not answering. Keyword search still finds passages.
+            query_vector = []
     codes = list(dict.fromkeys(match.upper() for match in _CODE.findall(cleaned)))[:2]
     bind = session.get_bind()
     if bind is not None and bind.dialect.name == "postgresql":

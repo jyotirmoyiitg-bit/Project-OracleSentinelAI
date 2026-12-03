@@ -4,6 +4,7 @@ import { ApiError, getFleet, getGraphHistory, getGraphWaits, getTarget, getWaitA
 import { ActiveDatabase } from './components/ActiveDatabase'
 import { StatePanel } from './components/StatePanel'
 import type { Target, TargetDetails } from './types'
+import { isFresh, keepReading, keptReading } from './readingCache'
 import { PieChart, SeriesChart } from './WaitCharts'
 import { sampleFrom, waitView, WaitPanel, type WaitPoint, type WaitRow, type WaitSample } from './WaitStats'
 
@@ -182,6 +183,33 @@ function topPoint(previous: WaitSample | null, next: WaitSample, gap: number): W
   return top.length ? { label: clockLabel(next.at), values: Object.fromEntries(top) } : null
 }
 
+/** Phase 32: what WaitDB keeps of one database, so opening it again draws at once. */
+type WaitKept = {
+  waitRows: WaitRow[]
+  waitPoints: WaitPoint[]
+  waitLimitations: string[]
+  waitCaption: string
+  waitError: string
+  activity: WaitActivity | null
+  activityError: string
+  parseRates: Record<string, string>
+  bufferRows: WaitRow[]
+  blockPoints: WaitPoint[]
+  topPoints: WaitPoint[]
+  filePoints: WaitPoint[]
+  latencyPoints: WaitPoint[]
+  lockPoints: WaitPoint[]
+  lockRates: Record<string, { gets: string; waits: string; time: string }>
+  historyCaption: string
+  waitSample: WaitSample | null
+  parseSample: ParseSample | null
+  bufferSample: WaitSample | null
+  ioSample: IoSample | null
+  lockSample: LockSample | null
+}
+const WAIT_DATABASES_KEY = 'wait-databases'
+const waitKey = (id: string) => `wait:${id}`
+
 export function WaitPage({
   databaseId,
   onChoose,
@@ -197,40 +225,49 @@ export function WaitPage({
   onOpenDatabase: (id: string) => void
   onRefreshStatus: (refreshing: boolean, callback: () => void) => void
 }) {
-  const [databases, setDatabases] = useState<Target[]>([])
-  const [target, setTarget] = useState<TargetDetails | null>(null)
-  const [waitRows, setWaitRows] = useState<WaitRow[]>([])
-  const [waitPoints, setWaitPoints] = useState<WaitPoint[]>([])
-  const [waitLimitations, setWaitLimitations] = useState<string[]>([])
-  const [waitCaption, setWaitCaption] = useState('')
-  const [waitError, setWaitError] = useState('')
-  const [activity, setActivity] = useState<WaitActivity | null>(null)
-  const [activityError, setActivityError] = useState('')
-  const [parseRates, setParseRates] = useState<Record<string, string>>({})
-  const [bufferRows, setBufferRows] = useState<WaitRow[]>([])
+  // Phase 32: start from what was kept the last time this database was open (readingCache.ts).
+  const [kept] = useState(() => {
+    const keptTarget = databaseId ? keptReading<TargetDetails>(`target:${databaseId}`)?.value ?? null : null
+    const keptWait = databaseId && keptTarget ? keptReading<WaitKept>(waitKey(databaseId))?.value ?? null : null
+    return { target: keptTarget, wait: keptWait, databases: keptReading<Target[]>(WAIT_DATABASES_KEY)?.value ?? [] }
+  })
+  const [databases, setDatabases] = useState<Target[]>(kept.databases)
+  const [target, setTarget] = useState<TargetDetails | null>(kept.target)
+  const [waitRows, setWaitRows] = useState<WaitRow[]>(kept.wait?.waitRows ?? [])
+  const [waitPoints, setWaitPoints] = useState<WaitPoint[]>(kept.wait?.waitPoints ?? [])
+  const [waitLimitations, setWaitLimitations] = useState<string[]>(kept.wait?.waitLimitations ?? [])
+  const [waitCaption, setWaitCaption] = useState(kept.wait?.waitCaption ?? '')
+  const [waitError, setWaitError] = useState(kept.wait?.waitError ?? '')
+  const [activity, setActivity] = useState<WaitActivity | null>(kept.wait?.activity ?? null)
+  const [activityError, setActivityError] = useState(kept.wait?.activityError ?? '')
+  const [parseRates, setParseRates] = useState<Record<string, string>>(kept.wait?.parseRates ?? {})
+  const [bufferRows, setBufferRows] = useState<WaitRow[]>(kept.wait?.bufferRows ?? [])
   const [tab, setTab] = useState<Tab>('summary')
-  const [blockPoints, setBlockPoints] = useState<WaitPoint[]>([])
-  const [topPoints, setTopPoints] = useState<WaitPoint[]>([])
-  const [filePoints, setFilePoints] = useState<WaitPoint[]>([])
-  const [latencyPoints, setLatencyPoints] = useState<WaitPoint[]>([])
-  const [lockPoints, setLockPoints] = useState<WaitPoint[]>([])
-  const [lockRates, setLockRates] = useState<Record<string, { gets: string; waits: string; time: string }>>({})
-  const [loading, setLoading] = useState(true)
+  const [blockPoints, setBlockPoints] = useState<WaitPoint[]>(kept.wait?.blockPoints ?? [])
+  const [topPoints, setTopPoints] = useState<WaitPoint[]>(kept.wait?.topPoints ?? [])
+  const [filePoints, setFilePoints] = useState<WaitPoint[]>(kept.wait?.filePoints ?? [])
+  const [latencyPoints, setLatencyPoints] = useState<WaitPoint[]>(kept.wait?.latencyPoints ?? [])
+  const [lockPoints, setLockPoints] = useState<WaitPoint[]>(kept.wait?.lockPoints ?? [])
+  const [lockRates, setLockRates] = useState<Record<string, { gets: string; waits: string; time: string }>>(kept.wait?.lockRates ?? {})
+  const [readAt, setReadAt] = useState<number | null>(null)
+  const [loading, setLoading] = useState(!kept.target)
   const [forbidden, setForbidden] = useState(false)
   const [missing, setMissing] = useState(false)
   const [error, setError] = useState('')
   const [reloadKey, setReloadKey] = useState(0)
   const [readingKey, setReadingKey] = useState(0)
   const [pending, setPending] = useState(false)
-  const [historyCaption, setHistoryCaption] = useState('')
-  const waitSample = useRef<WaitSample | null>(null)
-  const openedId = useRef<string | null>(null)
-  const quickId = useRef<string | null>(null)
-  const parseSample = useRef<ParseSample | null>(null)
-  const bufferSample = useRef<WaitSample | null>(null)
-  const ioSample = useRef<IoSample | null>(null)
-  const lockSample = useRef<LockSample | null>(null)
-  const shownId = useRef<string | null>(null)
+  const [historyCaption, setHistoryCaption] = useState(kept.wait?.historyCaption ?? '')
+  const keptId = kept.wait && kept.target ? kept.target.id : null
+  const waitSample = useRef<WaitSample | null>(kept.wait?.waitSample ?? null)
+  const openedId = useRef<string | null>(keptId)
+  const quickId = useRef<string | null>(keptId)
+  const parseSample = useRef<ParseSample | null>(kept.wait?.parseSample ?? null)
+  const bufferSample = useRef<WaitSample | null>(kept.wait?.bufferSample ?? null)
+  const ioSample = useRef<IoSample | null>(kept.wait?.ioSample ?? null)
+  const lockSample = useRef<LockSample | null>(kept.wait?.lockSample ?? null)
+  const shownId = useRef<string | null>(keptId)
+  const targetId = target?.id ?? null
 
   const refresh = useCallback(() => {
     if (shownId.current) setReadingKey((value) => value + 1)
@@ -240,25 +277,32 @@ export function WaitPage({
   useEffect(() => {
     const controller = new AbortController()
     let active = true
-    setLoading(true)
+    // A kept target stays on screen while the list and the target are read again (PostgreSQL only).
+    const background = reloadKey === 0 && kept.target !== null
+    if (!background) {
+      setLoading(true)
+      setTarget(null)
+    }
     setForbidden(false)
     setMissing(false)
     setError('')
-    setTarget(null)
     getFleet({ page: 1, pageSize: 100, environment: '', healthStatus: '' }, controller.signal)
       .then(async (fleet) => {
         if (!active) return
         const enabled = fleet.items.filter((item) => item.enabled)
         setDatabases(enabled)
+        keepReading(WAIT_DATABASES_KEY, enabled)
         if (!databaseId) return
         const detail = await getTarget(databaseId, controller.signal)
         if (!active) return
         if (!detail.enabled) {
+          setTarget(null)
           setMissing(true)
           return
         }
-        shownId.current = detail.id
+        if (!background) shownId.current = detail.id
         setTarget(detail)
+        keepReading(`target:${detail.id}`, detail)
       })
       .catch((reason: unknown) => {
         if (!active || (reason instanceof DOMException && reason.name === 'AbortError')) return
@@ -269,6 +313,7 @@ export function WaitPage({
           return
         }
         if (reason instanceof ApiError && reason.status === 404) {
+          setTarget(null)
           setMissing(true)
           return
         }
@@ -282,10 +327,12 @@ export function WaitPage({
   }, [databaseId, reloadKey])
 
   useEffect(() => {
-    if (!target) return
+    if (!targetId) return
+    const id = targetId
+    // Opened again within 30 s: the kept readings are shown and Oracle is not read. A refresh always reads.
+    if (readingKey === 0 && shownId.current === id && isFresh(keptReading(waitKey(id)))) return
     const controller = new AbortController()
     let active = true
-    const id = target.id
     if (shownId.current !== id) {
       shownId.current = id
       waitSample.current = null
@@ -460,6 +507,7 @@ export function WaitPage({
     void Promise.allSettled([eventsPromise, activityPromise]).then(() => {
       if (!active) return
       setPending(false)
+      setReadAt(Date.now())
       if (quickId.current !== id) {
         quickId.current = id
         quickTimer = window.setTimeout(() => setReadingKey((value) => value + 1), QUICK_SAMPLE_MS)
@@ -470,7 +518,19 @@ export function WaitPage({
       if (quickTimer !== undefined) window.clearTimeout(quickTimer)
       controller.abort()
     }
-  }, [target, readingKey])
+  }, [targetId, readingKey])
+
+  // Keep what was just read, stamped with when it was read (not when the page was drawn from the kept copy).
+  useEffect(() => {
+    if (readAt === null || !targetId) return
+    keepReading<WaitKept>(waitKey(targetId), {
+      waitRows, waitPoints, waitLimitations, waitCaption, waitError, activity, activityError, parseRates, bufferRows,
+      blockPoints, topPoints, filePoints, latencyPoints, lockPoints, lockRates, historyCaption,
+      waitSample: waitSample.current, parseSample: parseSample.current, bufferSample: bufferSample.current,
+      ioSample: ioSample.current, lockSample: lockSample.current,
+    }, readAt)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [readAt])
 
   useEffect(() => {
     onRefreshStatus(loading || pending, refresh)

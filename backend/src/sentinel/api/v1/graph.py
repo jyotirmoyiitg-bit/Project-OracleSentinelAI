@@ -1,7 +1,7 @@
 """GraphDB. Every signed-in role may look. Memory, storage, and activity use fixed readings.
 
-The shell does not query Oracle. The three picture endpoints open one Oracle session per
-request and run every reading on it. A non-administrator receives the disk-storage summary
+The shell does not query Oracle. The picture endpoints take connections from a small pool per
+database (Phase 32) and run their readings at the same time. A non-administrator receives the disk-storage summary
 without file paths, redo members, or segment names. The history endpoint returns stored
 counter samples from PostgreSQL and does not query Oracle.
 
@@ -18,7 +18,7 @@ from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
-from sentinel.adapters.oracle.activity import Reader, shared_reader
+from sentinel.adapters.oracle.activity import Reader, pooled_reader
 from sentinel.api.v1.databases import find_target, runtime_settings
 from sentinel.auth.rbac import PermissionDenied, has_permission, require
 from sentinel.config.settings import Settings
@@ -109,7 +109,7 @@ def _alias(session: Session, target_id: str) -> str:
 async def _picture[Picture: BaseModel](settings: Settings, alias: str, loader: Loader[Picture]) -> Picture:
     if settings.synthetic_mode:
         return await loader(settings, alias, None)
-    async with shared_reader(settings, alias) as reader:
+    async with pooled_reader(settings, alias) as reader:
         return await loader(settings, alias, reader)
 
 

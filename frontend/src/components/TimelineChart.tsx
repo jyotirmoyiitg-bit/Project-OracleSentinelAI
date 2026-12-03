@@ -13,7 +13,7 @@ import type { Observation } from '../types'
 import { formatMetric } from '../format'
 import { seriesKey, seriesName } from '../series'
 
-const SERIES_COLOURS = ['#546ee8', '#d9822b', '#2a9d8f', '#c2417a', '#7a5cc7', '#5f8f2f', '#b5543c', '#3d7fb8']
+const SERIES_COLOURS = ['var(--c-series-1, #546ee8)', 'var(--c-series-2, #d9822b)', 'var(--c-series-3, #2a9d8f)', 'var(--c-series-4, #c2417a)', 'var(--c-series-5, #7a5cc7)', 'var(--c-series-6, #5f8f2f)', 'var(--c-series-7, #b5543c)', 'var(--c-series-8, #3d7fb8)']
 
 type Row = { time: number } & Record<string, number>
 
@@ -68,33 +68,35 @@ export function TimelineChart({
     <div className={`chart-frame${several ? ' chart-frame-legend' : ''}`} role="img" aria-label={description}>
       <ResponsiveContainer width="100%" height="100%">
         <LineChart data={rows} margin={{ top: 10, right: 12, left: 0, bottom: 4 }}>
-          <CartesianGrid stroke="#e9edf4" strokeDasharray="3 5" vertical={false} />
+          <CartesianGrid stroke="var(--c-chart-grid, #e9edf4)" strokeDasharray="3 5" vertical={false} />
           <XAxis
             dataKey="time"
             tickFormatter={(value: number) => new Date(value).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', timeZone: 'UTC' })}
             tickLine={false}
             axisLine={false}
-            tick={{ fill: '#8a95a8', fontSize: 11 }}
+            tick={{ fill: 'var(--c-chart-tick, #8a95a8)', fontSize: 11 }}
             minTickGap={30}
           />
           <YAxis
             width={42}
             tickLine={false}
             axisLine={false}
-            tick={{ fill: '#8a95a8', fontSize: 11 }}
+            tick={{ fill: 'var(--c-chart-tick, #8a95a8)', fontSize: 11 }}
             tickFormatter={(value: number) => `${value}${unit === '%' ? '%' : ''}`}
           />
           <Tooltip
             labelFormatter={(value) => new Date(Number(value)).toLocaleString([], { timeZone: 'UTC', timeZoneName: 'short' })}
             formatter={(value, name) => [formatMetric(Number(value), unit), String(name)]}
             contentStyle={{
-              border: '1px solid #e8edf4',
+              border: '1px solid var(--c-line, #e8edf4)',
+              background: 'var(--c-panel, #fff)',
+              color: 'var(--c-ink, #202b40)',
               borderRadius: 12,
-              boxShadow: '0 8px 24px rgba(27, 45, 75, .1)',
+              boxShadow: '0 8px 24px var(--c-shadow, rgba(27, 45, 75, .1))',
               fontSize: 12,
             }}
           />
-          {several && <Legend iconType="circle" iconSize={7} wrapperStyle={{ fontSize: 11, color: '#5d6879' }} />}
+          {several && <Legend iconType="circle" iconSize={7} wrapperStyle={{ fontSize: 11, color: 'var(--c-soft, #5d6879)' }} />}
           {series.map((item, index) => {
             const colour = SERIES_COLOURS[index % SERIES_COLOURS.length]
             return (
@@ -106,7 +108,7 @@ export function TimelineChart({
                 stroke={colour}
                 strokeWidth={several ? 2 : 2.5}
                 dot={rows.length < 24 ? { r: 3, fill: colour, strokeWidth: 0 } : false}
-                activeDot={{ r: 5, fill: colour, stroke: '#fff', strokeWidth: 2 }}
+                activeDot={{ r: 5, fill: colour, stroke: 'var(--c-panel, #fff)', strokeWidth: 2 }}
                 connectNulls
               />
             )

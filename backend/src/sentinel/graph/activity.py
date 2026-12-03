@@ -1,5 +1,6 @@
 """Service, host, and server-process snapshot for one database. Each reading fails on its own."""
 
+import asyncio
 from collections.abc import Awaitable, Callable
 from datetime import datetime
 
@@ -230,13 +231,12 @@ async def _synthetic_reader(_settings: Settings, _alias: str, kind: str) -> tupl
 async def load_activity(settings: Settings, alias: str, reader: Reader | None = None) -> ActivityPicture:
     """Read service, host, and server-process counts. One failed reading does not clear the others."""
     source = reader or (_synthetic_reader if settings.synthetic_mode else read_rows)
-    groups = []
-    notes: list[str | None] = []
-    for kind in (
+    kinds = (
         "get_service_uptime", "get_service_database", "get_service_pdb",
         "get_server_sessions", "get_host_stats", "get_job_queue", "get_rate_counters",
-    ):
-        rows, note = await _read(settings, alias, kind, source)
-        groups.append(rows)
-        notes.append(note)
+    )
+    # Phase 32: the readings run at the same time; gather keeps their order.
+    results = await asyncio.gather(*(_read(settings, alias, kind, source) for kind in kinds))
+    groups = [rows for rows, _note in results]
+    notes: list[str | None] = [note for _rows, note in results]
     return assemble(groups[0], groups[1], groups[2], groups[3], groups[4], groups[5], groups[6], notes)

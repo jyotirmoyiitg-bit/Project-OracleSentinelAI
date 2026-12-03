@@ -3,6 +3,7 @@
 Rates and charts are computed later, on the page. A failed reading leaves the other sections.
 """
 
+import asyncio
 from collections.abc import Awaitable, Callable
 from datetime import datetime
 
@@ -416,10 +417,8 @@ async def _synthetic_reader(_settings: Settings, _alias: str, kind: str) -> tupl
 async def load_wait_activity(settings: Settings, alias: str, reader: Reader | None = None) -> WaitActivity:
     """Read the WaitDB sections. One failed reading does not clear the others."""
     source = reader or (_synthetic_reader if settings.synthetic_mode else read_rows)
-    groups: dict[str, list[dict[str, str]]] = {}
-    notes: dict[str, str | None] = {}
-    for kind in _KINDS:
-        rows, note = await _read(settings, alias, kind, source)
-        groups[kind] = rows
-        notes[kind] = note
+    # Phase 32: the readings run at the same time.
+    results = await asyncio.gather(*(_read(settings, alias, kind, source) for kind in _KINDS))
+    groups: dict[str, list[dict[str, str]]] = {kind: rows for kind, (rows, _note) in zip(_KINDS, results, strict=True)}
+    notes: dict[str, str | None] = {kind: note for kind, (_rows, note) in zip(_KINDS, results, strict=True)}
     return assemble(groups, notes)

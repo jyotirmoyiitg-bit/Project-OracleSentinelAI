@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { CircleAlert, Database, MessageSquare } from 'lucide-react'
 import { ApiError, getTarget } from '../api'
 import type { TargetDetails } from '../types'
+import { forgetReading, isFresh, keepReading, keptReading } from '../readingCache'
 import { ActiveDatabase } from './ActiveDatabase'
 import { StatePanel } from './StatePanel'
 
@@ -102,9 +103,12 @@ export function DatabaseView<T extends { collected_at?: string; limitation?: str
   onRefreshStatus: (refreshing: boolean, callback: () => void) => void
   children: (picture: T, target: TargetDetails) => ReactNode
 }) {
-  const [target, setTarget] = useState<TargetDetails | null>(null)
-  const [picture, setPicture] = useState<T | null>(null)
-  const [loading, setLoading] = useState(true)
+  // Phase 32: a tab opened again starts from its kept reading (readingCache.ts).
+  const pictureKey = `${eyebrow}:${databaseId}`
+  const targetKey = `target:${databaseId}`
+  const [target, setTarget] = useState<TargetDetails | null>(() => keptReading<TargetDetails>(targetKey)?.value ?? null)
+  const [picture, setPicture] = useState<T | null>(() => keptReading<T>(pictureKey)?.value ?? null)
+  const [loading, setLoading] = useState(() => !(keptReading(targetKey) && keptReading(pictureKey)))
   const [pending, setPending] = useState(false)
   const [state, setState] = useState<'ok' | 'forbidden' | 'missing' | 'error'>('ok')
   const [error, setError] = useState('')
@@ -116,26 +120,40 @@ export function DatabaseView<T extends { collected_at?: string; limitation?: str
   const refresh = useCallback(() => setReloadKey((value) => value + 1), [])
 
   useEffect(() => {
+    // reloadKey is 0 until the user or the portal's timer refreshes (also under StrictMode's second run).
+    const opening = reloadKey === 0
+    const keptPicture = keptReading<T>(pictureKey)
+    const keptTarget = keptReading<TargetDetails>(targetKey)
+    // Opened again within FRESH_MS: show the kept reading and leave Oracle alone. A refresh always reads.
+    if (opening && keptTarget && isFresh(keptPicture)) {
+      setLoading(false)
+      return
+    }
     const controller = new AbortController()
     let active = true
     setPending(true)
     const run = async () => {
       try {
-        const detail = target && target.id === databaseId ? target : await getTarget(databaseId, controller.signal)
+        const reuse = target && target.id === databaseId && !(opening && !isFresh(keptTarget))
+        const detail = reuse ? target : await getTarget(databaseId, controller.signal)
         if (!active) return
         if (!detail.enabled) {
+          forgetReading(pictureKey)
           setState('missing')
           return
         }
         setTarget(detail)
+        keepReading(targetKey, detail)
         setState('ok')
         try {
           const next = await loader.current(detail.id, controller.signal)
           if (!active) return
           setPicture(next)
+          keepReading(pictureKey, next)
           setPictureError('')
         } catch (reason) {
           if (!active || (reason instanceof DOMException && reason.name === 'AbortError')) return
+          if (reason instanceof ApiError && (reason.status === 403 || reason.status === 404)) forgetReading(pictureKey)
           if (reason instanceof ApiError && reason.status === 403) setState('forbidden')
           else if (reason instanceof ApiError && reason.status === 404) setState('missing')
           // A failed refresh keeps the picture that is already on the page.
@@ -143,6 +161,7 @@ export function DatabaseView<T extends { collected_at?: string; limitation?: str
         }
       } catch (reason) {
         if (!active || (reason instanceof DOMException && reason.name === 'AbortError')) return
+        if (reason instanceof ApiError && (reason.status === 403 || reason.status === 404)) forgetReading(pictureKey)
         if (reason instanceof ApiError && reason.status === 403) setState('forbidden')
         else if (reason instanceof ApiError && reason.status === 404) setState('missing')
         else {

@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>HowToRun with CodeLLM</title>
+<style>
+:root {
+  --bg: #f3f6fb; --card: #ffffff; --ink: #1c2838; --soft: #4a586d; --muted: #6b788c; --line: #d5deea; --tint: #eef2f8;
+  --portal: #1d4e89; --portal-bg: #e6eef9; --api: #0f6e6e; --api-bg: #e2f3f1; --db: #5b3d91; --db-bg: #efe9fa;
+  --ora: #a0441b; --ora-bg: #fbece3; --ai: #8a5a00; --ai-bg: #fdf3dc; --ok: #1f7a52; --ok-bg: #e5f5ec;
+  --bad: #9b2333; --bad-bg: #fbe7ea; --code-bg: #0f1722; --code-ink: #d9e3f0;
+  --shadow: 0 8px 24px rgba(28, 40, 56, .07);
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0d121a; --card: #151c27; --ink: #e4ebf5; --soft: #b5c1d3; --muted: #8e9bb0; --line: #2a3546; --tint: #1b2432;
+    --portal: #8fb6ec; --portal-bg: #17263b; --api: #6fd1c6; --api-bg: #12302e; --db: #c3a9f0; --db-bg: #261d3a;
+    --ora: #f2a17a; --ora-bg: #3a2218; --ai: #f0c060; --ai-bg: #352a12; --ok: #74d6a4; --ok-bg: #143224;
+    --bad: #f39aa6; --bad-bg: #3a1a20; --code-bg: #0a0f16; --code-ink: #d9e3f0; --shadow: none; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0d121a; --card: #151c27; --ink: #e4ebf5; --soft: #b5c1d3; --muted: #8e9bb0; --line: #2a3546; --tint: #1b2432;
+  --portal: #8fb6ec; --portal-bg: #17263b; --api: #6fd1c6; --api-bg: #12302e; --db: #c3a9f0; --db-bg: #261d3a;
+  --ora: #f2a17a; --ora-bg: #3a2218; --ai: #f0c060; --ai-bg: #352a12; --ok: #74d6a4; --ok-bg: #143224;
+  --bad: #f39aa6; --bad-bg: #3a1a20; --code-bg: #0a0f16; --code-ink: #d9e3f0; --shadow: none; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body {
+  margin: 0; background: var(--bg); color: var(--ink);
+  font: 15px/1.6 "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+}
+.wrap { max-width: 1120px; margin: 0 auto; padding: 28px max(16px, env(safe-area-inset-right, 0px)) 64px max(16px, env(safe-area-inset-left, 0px)); }
+header.hero { padding: 26px 0 18px; border-bottom: 1px solid var(--line); margin-bottom: 22px; }
+.eyebrow { color: var(--muted); font-size: 12px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; }
+h1 { margin: 6px 0 8px; font-size: clamp(26px, 4vw, 36px); line-height: 1.2; letter-spacing: -.01em; text-wrap: balance; }
+h2 { margin: 0 0 10px; font-size: 23px; line-height: 1.3; text-wrap: balance; }
+h3 { margin: 22px 0 8px; font-size: 17px; }
+p { margin: 0 0 12px; max-width: 78ch; }
+.lead { color: var(--soft); font-size: 17px; max-width: 80ch; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.chip { padding: 3px 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--card); color: var(--soft); font-size: 12.5px; }
+nav.toc { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px 18px; margin: 0 0 26px; box-shadow: var(--shadow); }
+nav.toc ol { columns: 2 260px; margin: 6px 0 0; padding-left: 20px; }
+nav.toc a { color: var(--portal); text-decoration: none; }
+nav.toc a:hover { text-decoration: underline; }
+section.block { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 22px 24px; margin: 0 0 22px; box-shadow: var(--shadow); }
+section.block > h2 .num { display: inline-grid; place-items: center; width: 30px; height: 30px; margin-right: 10px; border-radius: 9px; background: var(--portal); color: var(--card); font-size: 15px; vertical-align: 2px; }
+figure { margin: 14px 0 16px; }
+figure .canvas { overflow-x: auto; background: var(--tint); border: 1px solid var(--line); border-radius: 12px; padding: 12px; }
+figure svg { display: block; width: 100%; min-width: 720px; height: auto; color: var(--ink); }
+figcaption { margin-top: 8px; color: var(--muted); font-size: 13px; }
+table { width: 100%; border-collapse: collapse; margin: 10px 0 14px; font-size: 14px; }
+.tablewrap { overflow-x: auto; }
+th, td { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+th { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .05em; background: var(--tint); }
+code { font-family: Consolas, "Cascadia Mono", "Courier New", monospace; font-size: .92em; background: var(--tint); padding: 1px 5px; border-radius: 4px; }
+pre { position: relative; background: var(--code-bg); color: var(--code-ink); border-radius: 10px; padding: 14px 16px; overflow-x: auto; font: 13px/1.5 Consolas, "Cascadia Mono", "Courier New", monospace; }
+pre code { background: none; padding: 0; color: inherit; }
+pre .copy { position: absolute; top: 8px; right: 8px; padding: 3px 9px; border: 1px solid #3b4a5f; border-radius: 6px; background: #1c2735; color: #d9e3f0; font: 12px "Segoe UI", sans-serif; cursor: pointer; }
+.callout { border-left: 4px solid var(--portal); background: var(--portal-bg); border-radius: 0; padding: 10px 14px; margin: 12px 0; }
+.callout.ok { border-color: var(--ok); background: var(--ok-bg); }
+.callout.warn { border-color: var(--ai); background: var(--ai-bg); }
+.callout.bad { border-color: var(--bad); background: var(--bad-bg); }
+.callout p:last-child { margin-bottom: 0; }
+.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; }
+.card { border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; background: var(--card); min-width: 0; }
+.card h3 { margin-top: 0; }
+.steps { counter-reset: step; list-style: none; padding: 0; margin: 0; }
+.steps > li { counter-increment: step; position: relative; padding: 14px 16px 14px 62px; margin: 0 0 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); min-width: 0; }
+.steps > li::before { content: counter(step); position: absolute; left: 16px; top: 14px; width: 32px; height: 32px; display: grid; place-items: center; border-radius: 50%; background: var(--api); color: var(--card); font-weight: 700; }
+.steps > li h3 { margin: 4px 0 6px; }
+.kpi { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin: 12px 0; }
+.kpi div { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; background: var(--tint); }
+.kpi b { display: block; font-size: 22px; }
+.kpi span { color: var(--muted); font-size: 13px; }
+.tree { font: 13px/1.6 Consolas, "Cascadia Mono", monospace; background: var(--tint); border: 1px solid var(--line); border-radius: 10px; padding: 12px 16px; white-space: pre; overflow-x: auto; }
+footer { color: var(--muted); font-size: 13px; margin-top: 30px; }
+/* SVG classes: colours come from the page tokens, so diagrams follow light and dark. */
+svg .t { fill: var(--ink); font: 600 13px "Segoe UI", system-ui, sans-serif; }
+svg .ts { fill: var(--soft); font: 12px "Segoe UI", system-ui, sans-serif; }
+svg .tm { fill: var(--muted); font: 11px "Segoe UI", system-ui, sans-serif; }
+svg .tw { fill: var(--card); font: 700 12px "Segoe UI", system-ui, sans-serif; }
+svg .tc { fill: var(--ink); font: 12px Consolas, "Cascadia Mono", monospace; }
+svg .lane { fill: none; stroke: var(--line); stroke-dasharray: 5 5; }
+svg .lanefill { fill: var(--card); stroke: var(--line); }
+svg .edge { stroke: var(--soft); stroke-width: 1.6; fill: none; }
+svg .edge.dash { stroke-dasharray: 6 5; }
+svg .edge.ok { stroke: var(--ok); } svg .edge.bad { stroke: var(--bad); } svg .edge.ai { stroke: var(--ai); }
+svg .ah { fill: var(--soft); }
+svg .portal { fill: var(--portal-bg); stroke: var(--portal); } svg .api { fill: var(--api-bg); stroke: var(--api); }
+svg .db { fill: var(--db-bg); stroke: var(--db); } svg .ora { fill: var(--ora-bg); stroke: var(--ora); }
+svg .ai { fill: var(--ai-bg); stroke: var(--ai); } svg .ok { fill: var(--ok-bg); stroke: var(--ok); }
+svg .bad { fill: var(--bad-bg); stroke: var(--bad); } svg .neutral { fill: var(--card); stroke: var(--line); }
+svg .solid-portal { fill: var(--portal); } svg .solid-api { fill: var(--api); } svg .solid-db { fill: var(--db); }
+svg .solid-ora { fill: var(--ora); } svg .solid-ai { fill: var(--ai); } svg .solid-ok { fill: var(--ok); }
+svg .bar-before { fill: var(--bad); } svg .bar-after { fill: var(--ok); }
+@media (max-width: 640px) { section.block { padding: 16px; } .steps > li { padding-left: 54px; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+<header class="hero">
+  <div class="eyebrow">Oracle Sentinel AI · how to run</div>
+  <h1>Run Oracle Sentinel with the copilot in code and a CPU model</h1>
+  <p class="lead">Step by step for a Windows computer with no internet, no Ollama and no Docker: local PostgreSQL, the <code>models</code> folder, and the one-command test <code>.\llm_local\Test-LocalStack.ps1 -NoDownload</code>.</p>
+  <div class="chips"><span class="chip">Windows · PowerShell</span><span class="chip">local PostgreSQL</span><span class="chip">LOCAL_LLM=code</span><span class="chip">models folder</span><span class="chip">no internet</span></div>
+</header>
+<nav class="toc" aria-label="Contents"><strong>Contents</strong><ol><li><a href="#overview">The run at a glance</a></li><li><a href="#steps">Step by step</a></li><li><a href="#trouble">Troubleshooting</a></li><li><a href="#more">More detail</a></li></ol></nav>
+<section class="block" id="overview"><h2><span class="num">1</span>The run at a glance</h2><figure><div class="canvas"><svg role="img" aria-label="Run steps overview" viewBox="0 0 1060 140" xmlns="http://www.w3.org/2000/svg"><defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+<path d="M0,0 L10,5 L0,10 z" class="ah"/></marker></defs><rect x="14" y="44" width="112" height="76" rx="10" class="neutral" stroke-width="1.5"/><text x="70.0" y="78.0" text-anchor="middle" class="t">Prepare files</text><text x="70.0" y="95.0" text-anchor="middle" class="ts">internet PC</text><rect x="50" y="14" width="40" height="22" rx="11" class="solid-api"/><text x="70.0" y="29" text-anchor="middle" class="tw">1</text><line x1="126" y1="82" x2="144" y2="82" class="edge " marker-end="url(#ah)"/><rect x="144" y="44" width="112" height="76" rx="10" class="neutral" stroke-width="1.5"/><text x="200.0" y="78.0" text-anchor="middle" class="t">Copy project</text><text x="200.0" y="95.0" text-anchor="middle" class="ts">FTP binary</text><rect x="180" y="14" width="40" height="22" rx="11" class="solid-api"/><text x="200.0" y="29" text-anchor="middle" class="tw">2</text><line x1="256" y1="82" x2="274" y2="82" class="edge " marker-end="url(#ah)"/><rect x="274" y="44" width="112" height="76" rx="10" class="api" stroke-width="1.5"/><text x="330.0" y="78.0" text-anchor="middle" class="t">Python + Node</text><text x="330.0" y="95.0" text-anchor="middle" class="ts">venv, node_modules</text><rect x="310" y="14" width="40" height="22" rx="11" class="solid-api"/><text x="330.0" y="29" text-anchor="middle" class="tw">3</text><line x1="386" y1="82" x2="404" y2="82" class="edge " marker-end="url(#ah)"/><rect x="404" y="44" width="112" height="76" rx="10" class="db" stroke-width="1.5"/><text x="460.0" y="78.0" text-anchor="middle" class="t">PostgreSQL</text><text x="460.0" y="95.0" text-anchor="middle" class="ts">Setup-LocalPostgres</text><rect x="440" y="14" width="40" height="22" rx="11" class="solid-api"/><text x="460.0" y="29" text-anchor="middle" class="tw">4</text><line x1="516" y1="82" x2="534" y2="82" class="edge " marker-end="url(#ah)"/><rect x="534" y="44" width="112" height="76" rx="10" class="ok" stroke-width="1.5"/><text x="590.0" y="78.0" text-anchor="middle" class="t">Test-LocalStack</text><text x="590.0" y="95.0" text-anchor="middle" class="ts">-NoDownload</text><rect x="570" y="14" width="40" height="22" rx="11" class="solid-api"/><text x="590.0" y="29" text-anchor="middle" class="tw">5</text><line x1="646" y1="82" x2="664" y2="82" class="edge " marker-end="url(#ah)"/><rect x="664" y="44" width="112" height="76" rx="10" class="api" stroke-width="1.5"/><text x="720.0" y="78.0" text-anchor="middle" class="t">Start API</text><text x="720.0" y="95.0" text-anchor="middle" class="ts">uvicorn :8000</text><rect x="700" y="14" width="40" height="22" rx="11" class="solid-api"/><text x="720.0" y="29" text-anchor="middle" class="tw">6</text><line x1="776" y1="82" x2="794" y2="82" class="edge " marker-end="url(#ah)"/><rect x="794" y="44" width="112" height="76" rx="10" class="portal" stroke-width="1.5"/><text x="850.0" y="78.0" text-anchor="middle" class="t">Start portal</text><text x="850.0" y="95.0" text-anchor="middle" class="ts">npm run dev :5173</text><rect x="830" y="14" width="40" height="22" rx="11" class="solid-api"/><text x="850.0" y="29" text-anchor="middle" class="tw">7</text><line x1="906" y1="82" x2="924" y2="82" class="edge " marker-end="url(#ah)"/><rect x="924" y="44" width="112" height="76" rx="10" class="ai" stroke-width="1.5"/><text x="980.0" y="78.0" text-anchor="middle" class="t">Use copilot</text><text x="980.0" y="95.0" text-anchor="middle" class="ts">Code answer / CPU</text><rect x="960" y="14" width="40" height="22" rx="11" class="solid-api"/><text x="980.0" y="29" text-anchor="middle" class="tw">8</text></svg></div><figcaption>From downloading the model files to using the copilot on a target with no internet.</figcaption></figure><p>You need: Windows 10/11, 16 GB RAM, PostgreSQL 16 for Windows, Python 3.14, Node.js (for the portal), the Oracle TNS names and the read-only <code>GSYSTEM</code> account. No Docker, Ollama or internet on the target.</p></section>
+<section class="block" id="steps"><h2><span class="num">2</span>Step by step</h2>
+<ol class="steps">
+<li><h3>On a computer with internet: download the model files into <code>models</code></h3>
+<p>From the project root. Check first, then download about 2.1 GB (llama.cpp, Qwen2.5-Coder 3B, nomic-embed). Each file
+is checked against the publisher's SHA-256 and listed in <code>models\manifest.json</code>.</p>
+<pre><code>.\llm_local\Prepare-CpuModel.ps1 -OutDir .\models -ListOnly</code></pre>
+<pre><code>.\llm_local\Prepare-CpuModel.ps1 -OutDir .\models</code></pre>
+<p class="callout"><code>models\</code> is ignored by git — copy it with the project, not through the repository.</p></li>
+
+<li><h3>Prepare what the target cannot download</h3>
+<p>The target has no internet, so bring the Python packages and the portal's packages with you. On the internet
+computer, from the project root:</p>
+<pre><code>.\.venv\Scripts\python.exe -m pip download -d .\wheels .\backend[dev] setuptools wheel</code></pre>
+<pre><code>cd frontend; npm ci; cd ..</code></pre>
+<p>This fills <code>wheels\</code> (every package, plus the build tools needed for an offline install) and
+<code>frontend\node_modules\</code>. Python 3.14 must be installed on the target too (copy the installer).
+<strong>Simpler alternative:</strong> if the project will sit at the same path on the target and the same Python 3.14
+is installed there, copy <code>.venv\</code> as it is and skip the install in step 4.</p></li>
+
+<li><h3>Copy the project to the target</h3>
+<p>Copy the whole folder, including <code>models\</code>, <code>wheels\</code> and <code>frontend\node_modules\</code>,
+for example to <code>D:\Sentinel</code>. <strong>Use FTP in binary mode.</strong> A file damaged on the way will fail its
+SHA-256 check in step 6 and will not be used.</p></li>
+
+<li><h3>Create the Python environment on the target (offline)</h3>
+<pre><code>py -3.14 -m venv .venv</code></pre>
+<pre><code>.\.venv\Scripts\python.exe -m pip install --no-index --find-links .\wheels -e .\backend[dev]</code></pre>
+<p>Then create <code>.env</code> from <code>.env.example</code> and set <code>SECRET_KEY</code> to an encryption key:</p>
+<pre><code>.\.venv\Scripts\python.exe scripts\encrypt-secret.py key</code></pre></li>
+
+<li><h3>Set up the local PostgreSQL</h3>
+<p>Install PostgreSQL 16 for Windows first (pgvector optional). Check, then create the role, database and every table,
+and write the <code>APP_DB_*</code> settings to <code>.env</code>:</p>
+<pre><code>.\postgres_local\Setup-LocalPostgres.ps1 -CheckOnly</code></pre>
+<pre><code>.\postgres_local\Setup-LocalPostgres.ps1 -GeneratePassword</code></pre>
+<p>Without pgvector, knowledge search works by keywords; everything else is the same.</p></li>
+
+<li><h3>Test the local model with the local database</h3>
+<pre><code>.\llm_local\Test-LocalStack.ps1 -NoDownload</code></pre>
+<p>It checks the database, verifies every file in <code>models\</code> against <code>manifest.json</code>, starts the CPU
+model, asks five copilot questions, shows who answered, stops the model and puts the settings back. It does not use
+ports 8000 or 5173. A successful run looks like this:</p>
+<pre><code>1. Application database
+[PASS] PostgreSQL 16.x at localhost:5432/sentinel as sentinel_app (local, settings from APP_DB_* settings)
+[PASS] Schema 0013, 32 tables; pgvector: in_use; knowledge search: vectors
+
+2. Model files
+Model folder D:\Sentinel\models: 54 file(s). All files verified.
+[PASS] CPU model files ready (models folder)
+
+3. Settings for this test (stored in app_config, put back at the end)
+local_llm = code (was ollama)
+code_llm_runtime = llama_cpp (was llama_cpp)
+
+4. Copilot test
+[PASS] CPU model ready: short prompt in 0.8 s, 14.5 tokens per second, 3335 MB RAM
+Question                                      answer      seconds  words
+What is the fast recovery area?               code            0.1     92
+Explain ORA-01555                             code            0.0     68
+Write SQL to find blocking sessions           code            0.0     98
+Please add 10 GB to the USERS tablespace      code            0.0     81
+Which databases have open incidents?          CPU model       4.8     84
+[PASS] 5 questions answered without Ollama: 1 by the CPU model, 4 in code
+
+5. Putting the settings back</code></pre>
+<div class="tablewrap"><table><thead><tr><th>Option</th><th>Use</th></tr></thead><tbody><tr><td><code>-ImportFrom D:\ftp\sentinel-cpu-model</code></td><td>Copy the files from an FTP or USB folder into <code>models\</code> and check them</td></tr><tr><td><code>-TnsAlias MY19C</code></td><td>Also ask three questions about a registered Oracle database (fixed read-only readings)</td></tr><tr><td><code>-DefenderScan</code></td><td>Scan the model folder with Microsoft Defender before use</td></tr><tr><td><code>-CodeOnly</code></td><td>Skip the model files: code answers only</td></tr><tr><td><code>-KeepSettings</code></td><td>Keep <code>local_llm=code</code> and the runtime so the API uses them</td></tr><tr><td><code>-SetupPostgres</code></td><td>Run the PostgreSQL setup when the database does not answer</td></tr></tbody></table></div>
+<p>If no good copy of the files exists, it falls back to <code>CODE_LLM_RUNTIME=none</code> and still passes: the copilot
+answers in code.</p></li>
+
+<li><h3>Switch the portal to code answers</h3>
+<p>Either run step 6 with <code>-KeepSettings</code>, or after starting the API use Admin → Configuration → <em>Local CPU
+model</em>: <code>local_llm=code</code>, <code>code_llm_runtime=llama_cpp</code> (or <code>none</code>); Language model:
+<code>ai_enabled=true</code>, <code>ai_provider=local</code>. Settings saved in Admin win over <code>.env</code>.</p></li>
+
+<li><h3>Start the API and the portal</h3>
+<pre><code>.\.venv\Scripts\python.exe -m uvicorn sentinel.main:app --host 127.0.0.1 --port 8000</code></pre>
+<pre><code>cd frontend; npm run dev</code></pre>
+<p>Open <code>http://localhost:5173</code> and sign in. In Admin → <em>Local CPU model</em> the status shows the files
+and <em>Ready</em> once the model has loaded (it starts with the API); <strong>Test</strong> shows tokens per second.</p></li>
+
+<li><h3>Use the copilot</h3>
+<p>Open a database → Copilot. Answers are labelled <strong>Code answer</strong> or come from the <strong>Local CPU
+model</strong>. When the CPU model was too slow, <em>Ask the CPU model again (slow)</em> waits up to 3 minutes.</p></li>
+</ol></section>
+<section class="block" id="trouble"><h2><span class="num">3</span>Troubleshooting</h2><div class="tablewrap"><table><thead><tr><th>What you see</th><th>What to do</th></tr></thead><tbody><tr><td><code>No manifest.json in …models</code></td><td>Copy <code>models\</code> again, or use <code>-ImportFrom</code></td></tr><tr><td><code>Not usable (missing or damaged): …</code></td><td>The file differs from the manifest — copy it again in binary mode</td></tr><tr><td><code>The CPU model did not start</code></td><td>Security may block <code>llama-server.exe</code>: use <code>CODE_LLM_RUNTIME=none</code> (code answers still work)</td></tr><tr><td><code>was not ready after 180 s</code></td><td>A slow disk or CPU: run again with <code>-LoadSeconds 600</code>, or use the 1.5B model</td></tr><tr><td><code>The application database did not answer</code></td><td>Run <code>Setup-LocalPostgres.ps1 -CheckOnly</code>; check <code>APP_DB_*</code> in <code>.env</code></td></tr><tr><td>Answers always say the CPU model was late</td><td>Raise <code>code_llm_answer_seconds</code>, use a smaller model, or keep code answers</td></tr></tbody></table></div></section>
+<section class="block" id="more"><h2><span class="num">4</span>More detail</h2><p><code>Product_Architecture_with_LLM_in_code.html</code> (this folder) explains how it works; <code>llm_local\README.md</code> and <code>postgres_local\README.md</code> list every switch.</p></section>
+
+<footer>Oracle Sentinel AI · Project_Artifacts · written 2026-12-03 from the code and the phase documents (Phases 0–35).
+Opens offline: no fonts, scripts or images are loaded from the internet.</footer>
+</div>
+<script>
+document.querySelectorAll('pre').forEach(function (block) {
+  var button = document.createElement('button');
+  button.className = 'copy'; button.type = 'button'; button.textContent = 'Copy';
+  button.addEventListener('click', function () {
+    var text = block.querySelector('code') ? block.querySelector('code').innerText : block.innerText;
+    var done = function () { button.textContent = 'Copied'; setTimeout(function () { button.textContent = 'Copy'; }, 1400); };
+    if (navigator.clipboard) { navigator.clipboard.writeText(text).then(done, function () {}); }
+  });
+  block.appendChild(button);
+});
+</script>
+</body>
+</html>

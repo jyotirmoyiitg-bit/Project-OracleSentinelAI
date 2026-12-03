@@ -7,6 +7,7 @@ rule, and fixes the database. With the model off, or when its reply is not usabl
 decide as before. The model is never given a tool to call and never runs SQL.
 """
 
+import asyncio
 import json
 import logging
 import re
@@ -27,6 +28,7 @@ from sentinel.ai.activity import (
     prepare_reading,
 )
 from sentinel.ai.catalog import catalog_guided_commands, match_catalog, present_catalog
+from sentinel.ai.composer import check_model_answer, compose, is_change_request, model_may_refine, render
 from sentinel.ai.fleet import FLEET_ROUTE_SCHEMA, FLEET_TOOLS, fleet_requests, nominated_request, scan_fleet
 from sentinel.ai.gateway import DISABLED_DISCLOSURE, ChatGateway
 from sentinel.ai.safety import (
@@ -181,9 +183,19 @@ _SCHEMA = ASSESSMENT_SCHEMA
 
 
 class Orchestrator:
-    def __init__(self, settings: Settings, gateway: ChatGateway) -> None:
+    def __init__(self, settings: Settings, gateway: ChatGateway, *, wait_seconds: int | None = None) -> None:
         self.settings = settings
         self.gateway = gateway
+        # Phase 35: in code mode, how long an answer waits for the CPU model. None uses code_llm_answer_seconds.
+        self.wait_seconds = wait_seconds
+
+    @property
+    def code_mode(self) -> bool:
+        return self.settings.local_llm == "code"
+
+    def _routing_model(self) -> bool:
+        """In code mode the model routes only when allowed and running; otherwise the fixed patterns route."""
+        return not self.code_mode or (self.settings.code_llm_supervisor and self.gateway.available)
 
     async def answer(self, session: Session, thread: ChatThread, caller: Caller, content: str) -> Answer:
         """Answer one message, then record which specialists answered it."""
@@ -407,6 +419,9 @@ class Orchestrator:
         """
         if claims & {"sql", "change"}:
             return None
+        if self.code_mode and is_change_request(question):
+            # "Add 10 GB to USERS" must not reach the fleet's data-file-size finder; the composer explains proposals.
+            return None
         requests = fleet_requests(question)
         nominated = False
         if not requests and not (claims & {"concept", "policy"}) and intent != "operation_proposal":
@@ -449,7 +464,7 @@ class Orchestrator:
 
     async def _nominate_fleet(self, question: str, correlation_id: str) -> tuple[str, dict[str, object]] | None:
         """Ask the model which fleet tool fits. Only a listed tool and names found in the question are kept."""
-        if not self.settings.ai_router_fallback or not self.gateway.available:
+        if not self.settings.ai_router_fallback or not self.gateway.available or not self._routing_model():
             return None
         generate = getattr(self.gateway, "generate_structured", None)
         if generate is None:
@@ -468,7 +483,7 @@ class Orchestrator:
 
     async def _nominate(self, question: str, caller: Caller, correlation_id: str) -> list[str]:
         """Ask the model which readings fit. Only allowlisted names the caller may read are kept."""
-        if not self.settings.ai_router_fallback or not self.gateway.available:
+        if not self.settings.ai_router_fallback or not self.gateway.available or not self._routing_model():
             return []
         generate = getattr(self.gateway, "generate_structured", None)
         if generate is None:
@@ -500,7 +515,7 @@ class Orchestrator:
         self, question: str, caller: Caller, has_database: bool, correlation_id: str,
     ) -> Decision | None:
         """Ask the model which specialist answers. None means the fixed patterns decide."""
-        if not self.settings.ai_supervisor_enabled or not self.gateway.available:
+        if not self.settings.ai_supervisor_enabled or not self.gateway.available or not self._routing_model():
             return None
         generate = getattr(self.gateway, "generate_structured", None)
         if generate is None:
@@ -660,6 +675,46 @@ class Orchestrator:
         return None
 
     async def _compose(
+        self,
+        question: str,
+        intent: str,
+        outcomes: list[ToolOutcome],
+        citations: list[EvidenceCitation],
+        correlation_id: str,
+        advice: str | None,
+        history: list[dict[str, str]] | None = None,
+    ) -> tuple[str, bool, str, int, int, StructuredAnswer]:
+        """Phase 35: with LOCAL_LLM=code the answer is built in code first; the CPU model may replace it in time."""
+        if not self.code_mode:
+            return await self._compose_model(question, intent, outcomes, citations, correlation_id, advice, history)
+        code = compose(advice, question, intent, outcomes, citations)
+        wait = self.settings.code_llm_answer_seconds if self.wait_seconds is None else self.wait_seconds
+        if not self.gateway.available or wait <= 0 or not model_may_refine(advice, question, intent):
+            return render(code), False, "code", 0, 0, code
+        try:
+            result = await asyncio.wait_for(
+                self._compose_model(question, intent, outcomes, citations, correlation_id, advice, history),
+                timeout=wait,
+            )
+        except TimeoutError:
+            code.limitations = (
+                f"The CPU model did not answer within {wait} seconds, so Sentinel composed this answer from the "
+                f"evidence. {code.limitations}"
+            ).strip()
+            code.notes = [*code.notes, "cpu_timeout"]
+            return render(code), False, "code", 0, 0, code
+        if result[1]:
+            rejected = check_model_answer(result[5].summary, outcomes)
+            if rejected is None:
+                return result
+            code.limitations = (
+                f"The CPU model's answer was not used because {rejected}, so Sentinel composed this answer from "
+                f"the evidence. {code.limitations}"
+            ).strip()
+            code.notes = [*code.notes, "cpu_rejected"]
+        return render(code), False, "code", 0, 0, code
+
+    async def _compose_model(
         self,
         question: str,
         intent: str,
