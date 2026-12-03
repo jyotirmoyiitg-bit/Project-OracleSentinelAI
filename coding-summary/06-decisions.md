@@ -62,7 +62,9 @@ These are decisions already taken. Do not reopen one without the user. **User** 
 | 35 | `LOCAL_LLM=code` mimics the model in code; Qwen2.5-Coder 3B; llama.cpp acceptable but must be optional; files copied in by hand | User |
 | 35 | llama-server as a child process (not a Python library); answer budget 25 s, agent and slow budget 180 s; the CPU model does not route; newest llama.cpp build at least 14 days old; 42 notes and 21 SQL drafts; "ask again" makes a new turn | Agent (open) |
 | 33 | Admin sets the default (`portal_look`); each user overrides it in the top bar, kept in that browser (not the account); every colour tokenised with the original as fallback; `license.css` untouched | Agent (open) |
-| Docs | Product pages and the deck in `Project_Artifacts/`. The deck leads with the problem (as the user asked); its screenshots use synthetic data; the EOD night is labelled illustrative; ACBS menu levels are described in general terms, not by name | Agent (open) |
+| 35+ | No-LLM mode in the copilot: "No LLM" is the default in the model dropdown, with Local, Hosted Claude and Hosted OpenAI listed greyed out | User |
+| 35+ | The dropdown shows for every role and every copilot scope (incident too); the badge, banner and answer footer say "No LLM"; the server ignores any model choice in no-LLM mode; `Start-NoLlmRun.ps1` aligns `app_config` with `.env`, including fixed keys | Agent (open) |
+| Docs | Product pages and the deck in `Project_Artifacts/`. The deck leads with the problem (as the user asked); its screenshots use synthetic data; the EOD night is labelled illustrative; ACBS menu levels are described in general terms, not by name. AI copilot section (4 slides, asked by the user): the GPU local LLM is marked "recommended", and the CPU figures are those measured in Phase 35 | Agent (open) |
 
 ## Course corrections worth remembering
 

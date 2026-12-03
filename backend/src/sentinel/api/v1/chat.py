@@ -11,7 +11,13 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
-from sentinel.ai.gateway import build_gateway, hosted_is_configured, model_choice_payload, resolve_gateway
+from sentinel.ai.gateway import (
+    build_gateway,
+    hosted_is_configured,
+    model_choice_payload,
+    no_llm_mode,
+    resolve_gateway,
+)
 from sentinel.ai.orchestrator import Orchestrator, disclosure_for, guided_commands_for
 from sentinel.auth.rbac import has_permission
 from sentinel.config.secrets import SecretResolver
@@ -68,7 +74,7 @@ def _thread_payload(
         "scope_id": thread.scope_id,
         "provider": thread.provider,
         "model": thread.model,
-        "llm_enabled": settings.ai_enabled and settings.ai_provider != "disabled",
+        "llm_enabled": not no_llm_mode(settings),
         "disclosure": gateway_disclosure,
         "guided_commands": guided_commands_for(thread.scope_type, caller.role),
         "model_choices": model_choice_payload(settings, caller),

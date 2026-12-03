@@ -119,6 +119,17 @@ The HTML pages are rebuilt with `.\.venv\Scripts\python.exe Project_Artifacts\_s
 
 Not run: the full launchers for phases 32–35, which stop the services on 8000/5173.
 
+## Follow-up: no-LLM run and copilot dropdown (2026-12-03)
+
+- `llm_local\Start-NoLlmRun.ps1` (+ `no_llm_run.py`): stops a running instance (8000/5173, the API, vite, llama-server; never ACBSEOD), checks the tools, `.env`, Oracle files and the local PostgreSQL, brings the schema to head, aligns `app_config` with `.env`, checks the administrator; `-Interactive` starts the API and the portal and opens the browser. Run by the user; its first run stopped on a StrictMode error on an empty object, which was fixed.
+- No-LLM mode (`gateway.no_llm_mode`: AI off, or `LOCAL_LLM=code` with `CODE_LLM_RUNTIME=none`):
+  - the copilot dropdown selects "No LLM · answers built in code" and lists Local, Hosted Claude and Hosted OpenAI disabled (model names only);
+  - `resolve_gateway` ignores a model choice;
+  - the disclosure reads "No language model is used…";
+  - `llm_enabled` is false, and the badge and answer footer say "No LLM".
+- Tests: 713 backend (2 new in `test_model_choice.py`) and 123 portal (1 new). Checked in the browser on 8010/5180 with a scratch SQLite database.
+- Found: `.env` written with `APP_DB_VECTORS=off` makes `test_migrations.py::test_postgresql_migration_sql_contains_jsonb_and_indexes` fail. Run the tests with `$env:APP_DB_VECTORS='auto'`.
+
 ## Open decisions
 
 - The answer budget (25 s), the agent budget (180 s), and the CPU model not routing questions are my choices.

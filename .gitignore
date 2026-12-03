@@ -50,3 +50,6 @@ sentinel.license
 models/
 # Settings saved by llm_local\Test-LocalStack.ps1 while it runs
 llm_local/.local_stack_saved.json
+
+# .env backups written by the setup scripts
+.env.bak-*

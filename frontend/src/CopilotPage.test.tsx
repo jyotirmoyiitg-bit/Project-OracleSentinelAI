@@ -394,4 +394,35 @@ describe('Copilot page', () => {
     expect(screen.getByText('Questions and redacted evidence are sent to Anthropic.')).toBeInTheDocument()
     expect(screen.queryByText('The evidence is sent only to the configured local endpoint.')).not.toBeInTheDocument()
   })
+
+  it('selects No LLM and greys out the models in no-LLM mode', async () => {
+    const noLlm: ChatThread = {
+      ...thread,
+      model_choices: {
+        allowed: false,
+        no_llm: true,
+        choices: [
+          { id: 'local', label: 'Local', detail: 'qwen2.5-coder:14b', ready: false },
+          { id: 'anthropic', label: 'Hosted Claude', detail: '', ready: false },
+          { id: 'openai', label: 'Hosted OpenAI', detail: 'gpt-4o', ready: false },
+        ],
+      },
+    }
+    const fetchMock = vi.fn((input: RequestInfo | URL) => {
+      const url = String(input)
+      if (url.includes('/portal-notifications')) return Promise.resolve(jsonResponse({ items: [], total: 0, unread_count: 0, page: 1, page_size: 10 }))
+      if (url.includes('page_size=100') && url.includes('/databases')) return Promise.resolve(jsonResponse({ items: [], total: 0, page: 1, page_size: 100, environments: [] }))
+      if (url.endsWith('/api/v1/chat/threads')) return Promise.resolve(jsonResponse(noLlm))
+      return Promise.resolve(jsonResponse({ detail: 'not found' }, 404))
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    render(<App />)
+    const select = await screen.findByRole('combobox', { name: 'Language model' })
+    expect(select).toHaveValue('')
+    expect(screen.getByRole('option', { name: 'No LLM · answers built in code' })).toBeEnabled()
+    expect(screen.getByRole('option', { name: 'Local · qwen2.5-coder:14b' })).toBeDisabled()
+    expect(screen.getByRole('option', { name: 'Hosted Claude' })).toBeDisabled()
+    expect(screen.getByRole('option', { name: 'Hosted OpenAI · gpt-4o' })).toBeDisabled()
+    expect(screen.getByRole('status')).toHaveTextContent('No LLM · code answers')
+  })
 })

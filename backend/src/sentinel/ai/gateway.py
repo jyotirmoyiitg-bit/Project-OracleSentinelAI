@@ -19,6 +19,9 @@ LOCAL_DISCLOSURE = (
 )
 ANTHROPIC_DISCLOSURE = "Questions and redacted evidence are sent to Anthropic."
 OPENAI_DISCLOSURE = "Questions and redacted evidence are sent to OpenAI."
+NO_LLM_DISCLOSURE = (
+    "No language model is used. Answers are built in code from the readings, stored records and cited passages."
+)
 DISABLED_DISCLOSURE = (
     "The language model is disabled. This answer uses collected metrics, incidents, and document search."
 )
@@ -93,7 +96,8 @@ def build_gateway(
     if not settings.ai_enabled or settings.ai_provider == "disabled":
         return ChatGateway(DisabledChatProvider(), DISABLED_DISCLOSURE, settings.ai_enabled)
     if settings.ai_provider == "local" and settings.local_llm == "code":
-        return ChatGateway(CpuChatProvider(settings, client), str(local_profile(settings)["disclosure"]), True)
+        disclosure = NO_LLM_DISCLOSURE if no_llm_mode(settings) else str(local_profile(settings)["disclosure"])
+        return ChatGateway(CpuChatProvider(settings, client), disclosure, True)
     if settings.ai_provider == "local":
         profile = local_profile(settings)
         return ChatGateway(
@@ -124,12 +128,33 @@ def choice_allowed(settings: Settings, caller: Caller) -> bool:
     )
 
 
+def no_llm_mode(settings: Settings) -> bool:
+    """No language model may run: AI is off, or the copilot answers in code with no CPU model."""
+    return (
+        not settings.ai_enabled
+        or settings.ai_provider == "disabled"
+        or (settings.ai_provider == "local" and settings.local_llm == "code" and settings.code_llm_runtime == "none")
+    )
+
+
 def model_choice_payload(settings: Settings, caller: Caller) -> dict[str, object]:
-    if not choice_allowed(settings, caller):
-        return {"allowed": False, "choices": []}
     local = local_profile(settings)
     anthropic = hosted_profile(settings, "anthropic")
     openai = hosted_profile(settings, "openai")
+    if no_llm_mode(settings):
+        # Shown to every role: "No LLM" is selected and the models the app can use are listed but cannot be chosen.
+        # Model names only; no endpoint, key reference or disclosure.
+        return {
+            "allowed": False,
+            "no_llm": True,
+            "choices": [
+                {"id": "local", "label": "Local", "detail": local["model"], "ready": False},
+                {"id": "anthropic", "label": "Hosted Claude", "detail": anthropic["model"], "ready": False},
+                {"id": "openai", "label": "Hosted OpenAI", "detail": openai["model"], "ready": False},
+            ],
+        }
+    if not choice_allowed(settings, caller):
+        return {"allowed": False, "choices": []}
     return {
         "allowed": True,
         "choices": [
@@ -161,7 +186,7 @@ def resolve_gateway(
     client: httpx.AsyncClient | None = None,
 ) -> ChatGateway:
     """Use the selected model for one answer. Everyone else keeps the configured provider."""
-    if choice not in MODEL_CHOICES or not choice_allowed(settings, caller):
+    if choice not in MODEL_CHOICES or no_llm_mode(settings) or not choice_allowed(settings, caller):
         return build_gateway(settings, resolver, client=client)
     active = SecretResolver(settings.secret_key) if resolver is None else resolver
     if choice == "local":

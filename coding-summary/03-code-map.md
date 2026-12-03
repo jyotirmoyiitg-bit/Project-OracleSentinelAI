@@ -22,7 +22,7 @@ Paths are relative to the repository root `D:\Projects\Project-OracleSentinelAI`
 | `Phase_NN_*.md` | Phase specs. `Project_Progress/` holds the per-phase summaries |
 | `docs/` | Architecture, runbook, API contracts, policies (see `07-docs.md`) |
 | `postgres_local/` | Phase 34: `Setup-LocalPostgres.ps1` (role, database, pgvector, tables, `.env`), `app_db_tool.py` helper, README |
-| `llm_local/` | Phase 35: `Prepare-CpuModel.ps1` (run where there is internet: downloads llama.cpp and the GGUF files, checks the hashes, writes `manifest.json`), README |
+| `llm_local/` | Phase 35: `Prepare-CpuModel.ps1` (run where there is internet: downloads llama.cpp and the GGUF files, checks the hashes, writes `manifest.json`), README. `Start-NoLlmRun.ps1` + `no_llm_run.py`: prepare and start a run with no model (stops a running instance, `.env`, local PostgreSQL, `app_config` alignment, opens the portal with `-Interactive`) |
 | `models/` | Phase 35 CPU model files on the target (gitignored); imported in Admin and verified by `manifest.json` |
 | `ACBSEOD/` | **Separate** ACBS Sentinel app (its own backend/frontend, ports 8020/5190). Do not import from or change it |
 | `.claude/` | `CLAUDE.md` (session start), `launch.json` (preview servers; gitignored), `preview_admin_password.txt` (gitignored; never read it) |

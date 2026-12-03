@@ -69,6 +69,8 @@ python frontend\scripts\tokenize_colours.py --check
 .\llm_local\Test-LocalStack.ps1 -NoDownload
 ```
 
+- **Running with no model at all:** `.\llm_local\Start-NoLlmRun.ps1 -Interactive` stops a running instance (8000/5173), prepares `.env`, the local PostgreSQL and `app_config`, then starts the API and portal and opens the browser. `-StopOnly` stops them. See `llm_local\README.md` §5.
+
 - **Testing the whole offline stack:** `Test-LocalStack.ps1` checks the database, the model files and the copilot, then puts the settings back (see `llm_local\README.md` §4). `-EnvFile <file>` points it at a scratch `.env` and database.
 
 - **Local PostgreSQL:** set `APP_DB_LOC_POSTGRES=local` (the script does it) and restart the API.

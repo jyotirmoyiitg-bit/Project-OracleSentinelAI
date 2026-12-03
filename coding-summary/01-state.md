@@ -10,8 +10,8 @@ As of **2026-12-03**. Verify with `git log --oneline -5` and `git status --short
 | Latest commit | `a4a8a15` "Phase 31 implemented" (2026-11-26), on branch `master` |
 | Uncommitted | Phase 31 follow-ups (EOD grid display) and **all of Phases 32, 33, 34 and 35**. The user commits; an agent commits only when asked |
 | Alembic schema head | `0013` (`backend/alembic/versions/0013_acbs.py`). Phases 32–35 added none. Phase 34 changed `0005` and `0012` only for databases without pgvector |
-| Backend tests | 711 passed, 1 skipped (`backend/tests`, about 62 files) |
-| Portal tests | 122 passed in 22 files; `tsc --noEmit` clean |
+| Backend tests | 713 passed, 1 skipped (`backend/tests`, about 62 files) |
+| Portal tests | 123 passed in 22 files; `tsc --noEmit` clean |
 | Lint and types | `ruff` and `mypy --strict` are clean on new and changed files. Some pre-existing findings remain in untouched files (`adapters/oracle/*`, `graph/wait_activity.py`, `graph/history.py`) |
 | Licence on this machine | `sentinel.license` at the repository root: full, development, valid to 2027-11-24 |
 

@@ -3,6 +3,7 @@
 import json
 
 from sentinel.ai.gateway import choice_allowed, model_choice_payload, resolve_gateway
+from sentinel.ai.providers.cpu import CpuChatProvider
 from sentinel.ai.providers.hosted import HostedChatProvider
 from sentinel.knowledge.acl import Caller
 
@@ -141,3 +142,29 @@ def test_choice_payload_names_models_without_secrets(settings, monkeypatch) -> N
     assert "local endpoint" in choices["local"]["disclosure"]
     hidden = model_choice_payload(_hosted(settings, app_env="production"), Caller("admin", "sentinel"))
     assert hidden == {"allowed": False, "choices": []}
+
+
+def _no_llm(settings, **updates):
+    return _hosted(settings, ai_provider="local", local_llm="code", code_llm_runtime="none",
+                   ai_local_model="qwen2.5-coder:14b", **updates)
+
+
+def test_no_llm_mode_lists_models_that_cannot_be_chosen(settings) -> None:
+    for caller in (Caller("operator", "someone"), Caller("admin", "sentinel")):
+        payload = model_choice_payload(_no_llm(settings), caller)
+        assert payload["no_llm"] is True
+        assert payload["allowed"] is False
+        assert [item["id"] for item in payload["choices"]] == ["local", "anthropic", "openai"]
+        assert all(item["ready"] is False for item in payload["choices"])
+        assert payload["choices"][0]["detail"] == "qwen2.5-coder:14b"
+        encoded = json.dumps(payload)
+        assert "secret://" not in encoded
+        assert "https://" not in encoded
+    assert model_choice_payload(_hosted(settings, ai_enabled=False), Caller("operator", "x"))["no_llm"] is True
+
+
+def test_no_llm_mode_ignores_a_model_choice(settings) -> None:
+    for choice in ("local", "anthropic", "openai"):
+        gateway = resolve_gateway(_no_llm(settings), Caller("admin", "sentinel"), choice)
+        # The configured code path, whose CPU model never runs with CODE_LLM_RUNTIME=none.
+        assert isinstance(gateway.provider, CpuChatProvider)

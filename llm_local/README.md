@@ -86,6 +86,43 @@ The model starts by itself with the API (`code_llm_autostart`) once its files ar
 
 **FTP:** transfer in **binary** mode. The manifest proves the bytes are the ones the prepare script downloaded from the publisher; it does not prove they are virus-free, which is what `-DefenderScan` is for.
 
+## 5. Run the portal without any model
+
+`Start-NoLlmRun.ps1` prepares and starts Oracle Sentinel with no language model at all (`LOCAL_LLM=code`, `CODE_LLM_RUNTIME=none`), on the local PostgreSQL.
+
+```powershell
+.\llm_local\Start-NoLlmRun.ps1 -Interactive
+```
+
+**What it does:**
+
+1. Stops any running instance of this app: the API, the portal, the CPU model, and anything on ports 8000 or 5173. It leaves ACBSEOD alone.
+2. Checks Python, the backend, Node and the portal packages, and installs whatever is missing.
+3. Sets up `.env`:
+   - creates it from `.env.example` if missing;
+   - generates `SECRET_KEY` only while it is the placeholder;
+   - writes the no-model keys, sign-in, and the administrator (it asks for a password only when none is set).
+4. Checks the Oracle password and `tnsnames.ora`, unless `-Synthetic` is given.
+5. Prepares the database:
+   - runs `Setup-LocalPostgres.ps1` when needed;
+   - brings the schema to head;
+   - copies the `.env` values for AI, sign-in, the scheduler and synthetic mode into `app_config`, because stored values win at start-up;
+   - checks the administrator account.
+6. With `-Interactive`, starts the API and the portal in two windows, waits for both, and opens `http://localhost:5173/`.
+
+**Switches:**
+
+| Switch | Effect |
+|---|---|
+| `-Synthetic` | No Oracle needed |
+| `-Scheduler` | Turns on collection |
+| `-AdminUser <name>` | Names the administrator account |
+| `-ResetAdminPassword` | Resets the account to the `.env` password |
+| `-ResetDbPassword` | Gives `sentinel_app` a new password |
+| `-TestCopilot [-TnsAlias X]` | Runs `Test-LocalStack.ps1 -CodeOnly` |
+| `-NoBrowser` | Does not open the browser |
+| `-StopOnly` | Only stops a running instance |
+
 ## What to expect on a 16 GB laptop CPU
 
 | Model | File | RAM (4096 context) | Speed (rough) | A 250-word answer |

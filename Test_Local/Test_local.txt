@@ -1,0 +1,89 @@
+Confirming what role you get with sign-in off, then I’ll write the steps.
+
+Ran 7 commands
+To test with no language model at all, use the copilot’s code-answer mode with the model program blocked: LOCAL_LLM=code plus CODE_LLM_RUNTIME=none. Monitoring, every tab, ACBS EOD and incidents never use a model anyway. In this mode the copilot also answers from code, and llama.cpp and Ollama are never started or called.
+
+Run every command from the project root, D:\Projects\Project-OracleSentinelAI.
+
+1. Free port 5432
+Your Docker PostgreSQL (sentinel-postgres) is listening on 5432. 
+Stop it if your installed PostgreSQL uses the same port:
+
+docker compose stop postgres
+If you would rather keep Docker running, install the local PostgreSQL on another port (for example 5433) 
+and add -Port 5433 in step 4.
+
+2. Prepare .env
+Skip this step if you already have a .env with a real SECRET_KEY. 
+Changing the key makes the encrypted values already stored unreadable.
+
+Copy-Item .env.example .env
+SECRET_KEY must be a Fernet key. Generate one and paste it into .env:
+
+.\.venv\Scripts\python.exe -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+notepad .env
+Set these lines in .env. Edit the existing keys; don’t add duplicates.
+
+SECRET_KEY=<the key from above>
+
+# Copilot answers in code; no model program may start
+AI_ENABLED=true
+AI_PROVIDER=local
+LOCAL_LLM=code
+CODE_LLM_RUNTIME=none
+CODE_LLM_AUTOSTART=false
+
+# Sign-in, with an admin account created at first start
+AUTH_REQUIRED=true
+AUTH_BOOTSTRAP_USERNAME=admin
+AUTH_BOOTSTRAP_PASSWORD=<choose a strong password>
+AUTH_BOOTSTRAP_ROLE=admin
+
+# Collection, rules and incidents
+SCHEDULER_ENABLED=true
+
+# Oracle: either the real GSYSTEM password with TNS_ADMIN=./tns ...
+ORACLE_PASSWORD=<GSYSTEM password>
+# ... or no Oracle at all:
+# SYNTHETIC_MODE=true
+You don’t need to type the APP_DB_* lines; step 4 writes them. Sign-in has to be on: with it off, the browser is treated as an operator and you can’t open Admin.
+
+3. Install the backend (once)
+.\.venv\Scripts\python.exe -m pip install -e ".\backend[dev]"
+4. Create the database in your local PostgreSQL
+Check first; this changes nothing:
+
+.\postgres_local\Setup-LocalPostgres.ps1 -CheckOnly
+Then create the role, database and tables. It asks for the postgres superuser password and writes APP_DB_LOC_POSTGRES=local plus the encrypted APP_DB_* settings to .env:
+
+.\postgres_local\Setup-LocalPostgres.ps1 -GeneratePassword
+It should end with [PASS] ... schema 0013 (head 0013), 32 tables.
+
+5. Test the copilot without a model (no portal needed)
+.\llm_local\Test-LocalStack.ps1 -CodeOnly
+To include database questions, pass a TNS alias:
+
+.\llm_local\Test-LocalStack.ps1 -CodeOnly -TnsAlias MY19C
+Expect every question’s answer column to say code. The script puts the settings back when it finishes.
+
+6. Start the API (terminal 1)
+Stop anything already running on port 8000 first.
+
+.\.venv\Scripts\python.exe -m uvicorn sentinel.main:app --host 127.0.0.1 --port 8000
+7. Start the portal (terminal 2)
+cd frontend; npm ci; npm run dev
+8. Check in the browser
+Open http://localhost:5173, choose Local account, and sign in as admin with the bootstrap password.
+
+Where	What to see
+Admin → Application database	Location local, schema 0013, knowledge search shows vectors or keywords
+Admin → Local CPU model	Mode code, runtime none, nothing running
+Admin → Registry → Manage databases	Add your TNS alias and run Test (skip with SYNTHETIC_MODE=true)
+Fleet, then a database’s tabs (GraphDB, WaitDB, SessionDB, ACBS EOD, MemoryDB, StorageDB, ParameterDB, AlertDB)	Readings load
+Copilot	Answers carry the Code answer label
+Incidents	Filled once the scheduler has collected
+Things to watch
+Admin settings win: values saved in Admin → Configuration override .env. If the copilot still tries a model, check local_llm, code_llm_runtime and ai_provider there.
+Restart after edits: restart the API (step 6) after any .env change.
+One-command alternative: with APP_DB_LOC_POSTGRES=local already set, the Phase 35 launcher does steps 6–8 and asks five copilot questions. It stops whatever is running on 8000 and 5173 first.
+.\test_real_phase35\Verify_Phase35_Real.ps1 -TnsAlias MY19C

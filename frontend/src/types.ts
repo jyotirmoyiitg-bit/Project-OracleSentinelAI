@@ -345,7 +345,8 @@ export interface ChatThread {
   llm_enabled: boolean
   disclosure: string
   guided_commands: GuidedCommand[]
-  model_choices?: { allowed: boolean; choices: ModelChoiceOption[] }
+  // no_llm: no language model may run; the choices are listed for information and cannot be selected.
+  model_choices?: { allowed: boolean; no_llm?: boolean; choices: ModelChoiceOption[] }
 }
 
 export interface ChatCitation {

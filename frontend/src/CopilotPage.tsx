@@ -17,6 +17,7 @@ function sqlInPrompt(value: string): boolean {
 }
 
 function providerBadge(thread: ChatThread, latest: ChatMessage | null, selected: ModelChoiceOption | undefined): string {
+  if (thread.model_choices?.no_llm && !latest?.llm_used) return 'No LLM · code answers'
   if (!latest && selected?.ready) {
     if (selected.id === 'local') return `Local model · ${selected.detail}`
     return `Hosted model · ${selected.detail}`
@@ -578,7 +579,19 @@ export function CopilotPage({
           <button className="button button-secondary" type="button" onClick={() => { void openThread() }} disabled={sending || loading}>
             <SquarePen size={14} /> New chat
           </button>
-          {thread.model_choices?.allowed && (
+          {thread.model_choices?.no_llm ? (
+            <label className="copilot-model-choice" title="No LLM mode: answers are built in code from the readings. Language models are not used.">
+              Model
+              <select aria-label="Language model" autoComplete="off" value="" onChange={() => undefined}>
+                <option value="">No LLM · answers built in code</option>
+                {thread.model_choices.choices.map((choice) => (
+                  <option key={choice.id} value={choice.id} disabled>
+                    {choice.detail ? `${choice.label} · ${choice.detail}` : choice.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : thread.model_choices?.allowed && (
             <label className="copilot-model-choice">
               Model
               <select
@@ -811,7 +824,11 @@ export function CopilotPage({
                   </details>
                 )}
                 <div className="copilot-answer-foot">
-                  <span>{[turn.answer.provider, turn.answer.model].filter(Boolean).join(' - ') || 'No language model'}</span>
+                  <span>
+                    {thread.model_choices?.no_llm && !turn.answer.llm_used
+                      ? 'No LLM · answer built in code'
+                      : [turn.answer.provider, turn.answer.model].filter(Boolean).join(' - ') || 'No language model'}
+                  </span>
                   <button
                     className="copilot-copy" type="button"
                     onClick={() => { void navigator.clipboard?.writeText(turn.answer.content).catch(() => undefined) }}
